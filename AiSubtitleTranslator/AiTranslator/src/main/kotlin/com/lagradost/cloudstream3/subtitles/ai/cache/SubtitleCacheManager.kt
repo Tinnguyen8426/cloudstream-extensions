@@ -41,7 +41,13 @@ object SubtitleCacheManager {
     const val MAX_FILES: Int = 200
     const val MAX_TTL_MS: Long = 30L * 24 * 3600 * 1000 // 30 days
     const val TMP_EXPIRY_MS: Long = 5 * 60 * 1000 // 5 minutes
-    const val CHUNK_EXPIRY_MS: Long = 24 * 3600 * 1000 // 24 hours
+    const val CHUNK_EXPIRY_MS: Long = 7L * 24 * 3600 * 1000 // 7 days (resume across app restarts)
+    const val INTERIM_TTL_MS: Long = 7L * 24 * 3600 * 1000 // 7 days
+    const val EXPORT_TTL_MS: Long = 24L * 3600 * 1000 // 24 hours
+    const val MAX_ALIAS_FILES: Int = 300
+    const val ALIAS_SCHEMA_VERSION: Int = 1
+    const val CACHE_KEY_VERSION: String = "v2"
+    const val INTERIM_SUFFIX: String = "_interim"
 
     /**
      * Optional custom base directory override for standalone JVM unit testing or custom mount points.
@@ -82,6 +88,22 @@ object SubtitleCacheManager {
         return dir
     }
 
+    fun getIndexDir(context: Context? = null): File {
+        val dir = File(getBaseDir(context), "index")
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        return dir
+    }
+
+    fun getExportDir(context: Context? = null): File {
+        val dir = File(getBaseDir(context), "export")
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        return dir
+    }
+
     // =========================================================================
     // SHA-256 Hashing & Composite Key Generation
     // =========================================================================
@@ -92,6 +114,15 @@ object SubtitleCacheManager {
     fun computeSha256(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * Normalizes source subtitle text (trim + line-ending canonicalization) before hashing.
+     * Shared between cache-key and alias verification so both agree on content identity.
+     */
+    fun computeContentHash(content: String): String {
+        val cleanContent = content.trim().replace("\r\n", "\n")
+        return computeSha256(cleanContent)
     }
 
     /**
@@ -106,10 +137,9 @@ object SubtitleCacheManager {
         model: String,
         glossary: String = ""
     ): String {
-        val cleanContent = content.trim().replace("\r\n", "\n")
-        val contentHash = computeSha256(cleanContent)
+        val contentHash = computeContentHash(content)
         val glossaryHash = if (glossary.isNotBlank()) computeSha256(glossary.trim()) else "noglossary"
-        val composite = "$contentHash|$targetLang|$provider|$model|v2|$glossaryHash"
+        val composite = "$contentHash|$targetLang|$provider|$model|$CACHE_KEY_VERSION|$glossaryHash"
         return computeSha256(composite)
     }
 
@@ -309,15 +339,190 @@ object SubtitleCacheManager {
     }
 
     // =========================================================================
+    // Media Alias Index (sessionKey / stable media key -> cached SRT file)
+    // =========================================================================
+
+    /**
+     * Stable pointer from a media identity to a translated file, surviving app restarts.
+     * The AI track URL (/sub/<sessionKey>.srt) and the stable per-media key both resolve
+     * through this index without re-fetching the source subtitle.
+     */
+    data class TranslationAlias(
+        val cacheKey: String,
+        val fileName: String,
+        val complete: Boolean,
+        val cueCount: Int,
+        val translatedCueCount: Int,
+        val sourceContentHash: String = "",
+        val sourceName: String = "",
+        val sourceLang: String = "",
+        val sourceUrlIdentity: String = "",
+        val mediaTitle: String = "",
+        val targetLang: String = "",
+        val provider: String = "",
+        val model: String = "",
+        val createdAt: Long = System.currentTimeMillis(),
+        val updatedAt: Long = System.currentTimeMillis()
+    )
+
+    private fun aliasFileName(key: String): String {
+        val safe = key.map { c -> if (c.isLetterOrDigit() || c == '_' || c == '-') c else '_' }.joinToString("")
+        return if (safe.isBlank()) "alias" else "$safe.json"
+    }
+
+    @Synchronized
+    fun saveAlias(context: Context? = null, key: String, alias: TranslationAlias) {
+        if (key.isBlank() || alias.cacheKey.isBlank() || alias.fileName.isBlank()) return
+        try {
+            val indexDir = getIndexDir(context)
+            val dest = File(indexDir, aliasFileName(key))
+            val payload = linkedMapOf<String, Any?>(
+                "schema" to ALIAS_SCHEMA_VERSION,
+                "key" to key,
+                "cacheKey" to alias.cacheKey,
+                "fileName" to alias.fileName,
+                "complete" to alias.complete,
+                "cueCount" to alias.cueCount,
+                "translatedCueCount" to alias.translatedCueCount,
+                "sourceContentHash" to alias.sourceContentHash,
+                "sourceName" to alias.sourceName,
+                "sourceLang" to alias.sourceLang,
+                "sourceUrlIdentity" to alias.sourceUrlIdentity,
+                "mediaTitle" to alias.mediaTitle,
+                "targetLang" to alias.targetLang,
+                "provider" to alias.provider,
+                "model" to alias.model,
+                "createdAt" to alias.createdAt,
+                "updatedAt" to alias.updatedAt
+            )
+            val json = mapper.writeValueAsString(payload)
+            val temp = File(indexDir, "tmp_${System.currentTimeMillis()}_${dest.name}")
+            temp.writeText(json, Charsets.UTF_8)
+            var replaced = false
+            try {
+                Files.move(temp.toPath(), dest.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                replaced = true
+            } catch (_: Throwable) {}
+            if (!replaced) {
+                try {
+                    Files.move(temp.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    replaced = true
+                } catch (_: Throwable) {}
+            }
+            if (!replaced) {
+                try {
+                    dest.writeText(json, Charsets.UTF_8)
+                    replaced = true
+                } catch (_: Throwable) {}
+            }
+            if (temp.exists()) {
+                try { temp.delete() } catch (_: Throwable) {}
+            }
+            if (replaced) pruneCache(context)
+        } catch (e: Throwable) {
+            logE("saveAlias failed for '$key': ${e.message}")
+        }
+    }
+
+    fun loadAlias(context: Context? = null, key: String): TranslationAlias? {
+        if (key.isBlank()) return null
+        val file = File(getIndexDir(context), aliasFileName(key))
+        if (!file.exists() || !file.isFile) return null
+        return try {
+            val raw: Map<String, Any> = mapper.readValue(file, object : TypeReference<Map<String, Any>>() {})
+            fun str(name: String): String = raw[name]?.toString().orEmpty()
+            fun int(name: String): Int = raw[name]?.toString()?.toDoubleOrNull()?.toInt() ?: 0
+            fun long(name: String): Long = raw[name]?.toString()?.toDoubleOrNull()?.toLong() ?: 0L
+            fun bool(name: String): Boolean = when (val v = raw[name]) {
+                is Boolean -> v
+                else -> v?.toString()?.lowercase() == "true"
+            }
+            val alias = TranslationAlias(
+                cacheKey = str("cacheKey"),
+                fileName = str("fileName"),
+                complete = bool("complete"),
+                cueCount = int("cueCount"),
+                translatedCueCount = int("translatedCueCount"),
+                sourceContentHash = str("sourceContentHash"),
+                sourceName = str("sourceName"),
+                sourceLang = str("sourceLang"),
+                sourceUrlIdentity = str("sourceUrlIdentity"),
+                mediaTitle = str("mediaTitle"),
+                targetLang = str("targetLang"),
+                provider = str("provider"),
+                model = str("model"),
+                createdAt = long("createdAt"),
+                updatedAt = long("updatedAt")
+            )
+            if (alias.cacheKey.isBlank() || alias.fileName.isBlank()) {
+                try { file.delete() } catch (_: Throwable) {}
+                null
+            } else {
+                alias
+            }
+        } catch (_: Throwable) {
+            try { file.delete() } catch (_: Throwable) {}
+            null
+        }
+    }
+
+    fun deleteAlias(context: Context? = null, key: String) {
+        if (key.isBlank()) return
+        try {
+            File(getIndexDir(context), aliasFileName(key)).delete()
+        } catch (_: Throwable) {}
+    }
+
+    /**
+     * Resolves an alias to its cached SRT file on disk (refreshes LRU via getFullFile).
+     * A dangling alias (target pruned) removes itself and returns null.
+     */
+    fun resolveAliasFile(context: Context? = null, key: String): File? {
+        val alias = loadAlias(context, key) ?: return null
+        val file = getFullFile(context, alias.fileName.removeSuffix(".srt"))
+        if (file == null) {
+            deleteAlias(context, key)
+            return null
+        }
+        return file
+    }
+
+    /**
+     * Renames a stale full file out of the serveable namespace; tmp_ prune reaps it later.
+     */
+    fun quarantineStaleFile(context: Context? = null, fileName: String): Boolean {
+        return try {
+            val fullDir = getFullDir(context)
+            val src = File(fullDir, fileName)
+            if (!src.exists() || !src.isFile) {
+                false
+            } else {
+                val dest = File(fullDir, "tmp_stale_${System.currentTimeMillis()}_$fileName")
+                src.renameTo(dest) || try {
+                    src.copyTo(dest, overwrite = true)
+                    src.delete()
+                } catch (_: Throwable) {
+                    false
+                }
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+
+    // =========================================================================
     // Maintenance & Pruning
     // =========================================================================
 
     /**
      * Comprehensive recursive cache pruner:
      * 1. Deletes orphaned tmp_ files older than 5 minutes (preserves active write sessions).
-     * 2. Deletes abandoned chunk directories older than 24 hours (preserves active chunking).
-     * 3. Prunes full/ files exceeding 30-day TTL.
-     * 4. Enforces LRU capacity limits (50MB, 200 files) by evicting oldest modified files.
+     * 2. Deletes abandoned chunk directories older than 7 days.
+     * 3. Deletes expired export staging files (24h).
+     * 4. Prunes alias index entries (dangling target, expired, over cap).
+     * 5. Applies a 7-day TTL to *_interim.srt partial files (exempt from the LRU budget).
+     * 6. Prunes regular full/ files exceeding 30-day TTL and enforces LRU (50MB, 200 files).
      */
     @Synchronized
     fun pruneCache(
@@ -330,44 +535,92 @@ object SubtitleCacheManager {
         val fullDir = getFullDir(context)
         val chunksDir = getChunksDir(context)
 
-        // 1. Orphaned tmp_ files older than 5 minutes
+        // 1. Orphaned tmp_ files (also catches quarantined tmp_stale_ leftovers)
         fullDir.listFiles { f -> f.isFile && f.name.startsWith("tmp_") }?.forEach { f ->
             if (now - f.lastModified() > TMP_EXPIRY_MS) {
                 try { f.delete() } catch (_: Throwable) {}
             }
         }
 
-        // 2. Abandoned chunk directories older than 24 hours
+        // 2. Abandoned chunk directories
         chunksDir.listFiles { f -> f.isDirectory }?.forEach { dir ->
             if (now - dir.lastModified() > CHUNK_EXPIRY_MS) {
                 try { dir.deleteRecursively() } catch (_: Throwable) {}
             }
         }
 
-        // 3. LRU and TTL eviction in full/
-        val files = fullDir.listFiles()?.filter { it.isFile && !it.name.startsWith("tmp_") }?.toMutableList()
-            ?: return
+        // 3. Export staging files
+        try {
+            getExportDir(context).listFiles { f -> f.isFile }?.forEach { f ->
+                if (now - f.lastModified() > EXPORT_TTL_MS) {
+                    try { f.delete() } catch (_: Throwable) {}
+                }
+            }
+        } catch (_: Throwable) {}
 
-        // Remove expired files (> 30 days)
-        files.removeAll { f ->
+        // 4. Alias index maintenance
+        pruneAliases(context, now, maxTtlMs)
+
+        // 5. Partition interim partials (7-day TTL, no LRU budget) vs regular full files
+        val allFiles = fullDir.listFiles()?.filter { it.isFile && !it.name.startsWith("tmp_") } ?: return
+        val regular = mutableListOf<File>()
+        allFiles.forEach { f ->
+            if (f.name.endsWith("${INTERIM_SUFFIX}.srt")) {
+                if (now - f.lastModified() > INTERIM_TTL_MS) {
+                    try { f.delete() } catch (_: Throwable) {}
+                }
+            } else {
+                regular.add(f)
+            }
+        }
+
+        // 6. TTL + LRU eviction for regular full files
+        regular.removeAll { f ->
             if (now - f.lastModified() > maxTtlMs) {
                 try { f.delete() } catch (_: Throwable) {}
                 true
             } else false
         }
-
-        // Sort ascending by lastModified (oldest first)
-        files.sortBy { it.lastModified() }
-
-        var totalBytes = files.sumOf { it.length() }
-        var fileCount = files.size
-
-        while (files.isNotEmpty() && (totalBytes > maxBytes || fileCount > maxFiles)) {
-            val oldest = files.removeAt(0)
+        regular.sortBy { it.lastModified() }
+        var totalBytes = regular.sumOf { it.length() }
+        var fileCount = regular.size
+        while (regular.isNotEmpty() && (totalBytes > maxBytes || fileCount > maxFiles)) {
+            val oldest = regular.removeAt(0)
             totalBytes -= oldest.length()
             fileCount--
             try { oldest.delete() } catch (_: Throwable) {}
         }
+    }
+
+    private fun pruneAliases(context: Context?, now: Long, maxTtlMs: Long) {
+        try {
+            val indexDir = getIndexDir(context)
+            val fullDir = getFullDir(context)
+            val files = indexDir.listFiles { f -> f.isFile && f.name.endsWith(".json") }?.toMutableList() ?: return
+            val survivors = mutableListOf<File>()
+            for (f in files) {
+                if (f.name.startsWith("tmp_")) continue
+                val key = f.name.removeSuffix(".json")
+                val alias = loadAlias(context, key)
+                if (alias == null) {
+                    try { f.delete() } catch (_: Throwable) {}
+                    continue
+                }
+                val target = File(fullDir, alias.fileName)
+                val expired = now - maxOf(alias.updatedAt, f.lastModified()) > maxTtlMs
+                if (!target.exists() || expired) {
+                    try { f.delete() } catch (_: Throwable) {}
+                } else {
+                    survivors.add(f)
+                }
+            }
+            if (survivors.size > MAX_ALIAS_FILES) {
+                survivors.sortBy { it.lastModified() }
+                survivors.take(survivors.size - MAX_ALIAS_FILES).forEach {
+                    try { it.delete() } catch (_: Throwable) {}
+                }
+            }
+        } catch (_: Throwable) {}
     }
 
     /**
@@ -380,11 +633,21 @@ object SubtitleCacheManager {
     }
 
     /**
-     * Returns current metrics: Pair(non-tmp file count, total bytes in full/).
+     * Returns current metrics: Pair(non-tmp, non-interim file count, total bytes in full/).
      */
     fun getMetrics(context: Context? = null): Pair<Int, Long> {
-        val files = getFullDir(context).listFiles()?.filter { it.isFile && !it.name.startsWith("tmp_") } ?: emptyList()
+        val files = getFullDir(context).listFiles()?.filter {
+            it.isFile && !it.name.startsWith("tmp_") && !it.name.endsWith("${INTERIM_SUFFIX}.srt")
+        } ?: emptyList()
         val totalBytes = files.sumOf { it.length() }
         return Pair(files.size, totalBytes)
+    }
+
+    private fun logE(msg: String) {
+        try {
+            Log.e("SubtitleCacheManager", msg)
+        } catch (_: Throwable) {
+            System.err.println("[SubtitleCacheManager] [ERROR] $msg")
+        }
     }
 }

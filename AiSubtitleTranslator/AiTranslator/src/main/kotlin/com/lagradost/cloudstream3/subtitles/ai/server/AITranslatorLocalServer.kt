@@ -188,6 +188,25 @@ object AITranslatorLocalServer {
     }
 
     /**
+     * Resolves a subtitle file by on-disk name: RAM registry → persisted alias → fullDir.
+     */
+    fun resolveFileByName(name: String): File? {
+        val fileName = if (name.endsWith(".srt")) name else "$name.srt"
+        registeredFiles[fileName]?.takeIf { it.exists() && it.isFile }?.let { return it }
+        val ctx = storedContext ?: TranslatorConfig.appContext
+        try {
+            SubtitleCacheManager.resolveAliasFile(ctx, fileName.removeSuffix(".srt"))
+                ?.takeIf { it.exists() && it.isFile }?.let { return it }
+        } catch (_: Throwable) {}
+        try {
+            val baseDir = customBaseDir ?: SubtitleCacheManager.getBaseDir(ctx)
+            val fullDir = if (baseDir.name == "full") baseDir else File(baseDir, "full")
+            File(fullDir, fileName).takeIf { it.exists() && it.isFile }?.let { return it }
+        } catch (_: Throwable) {}
+        return null
+    }
+
+    /**
      * True when the URL points at this instance's own loopback endpoint (paths under /sub/).
      * Peer extensions (Kitsunekko) run their own ServerSocket on a different port and must NOT match.
      */
@@ -288,6 +307,19 @@ object AITranslatorLocalServer {
             var fileToServe = registeredFiles[fileName]
                 ?: registeredFiles[rawFileName]
                 ?: targetFile
+
+            // 5a. Persisted alias fallback (RAM maps are empty after an app restart)
+            if (!fileToServe.exists() || !fileToServe.isFile) {
+                val aliasFile = try {
+                    SubtitleCacheManager.resolveAliasFile(effectiveCtx, fileName.removeSuffix(".srt"))
+                } catch (_: Throwable) {
+                    null
+                }
+                if (aliasFile != null && aliasFile.exists() && aliasFile.isFile) {
+                    logI(TAG, "Serving persisted alias for $fileName -> ${aliasFile.name}")
+                    fileToServe = aliasFile
+                }
+            }
 
             if (!fileToServe.exists() || !fileToServe.isFile) {
                 val sessionKey = fileName.removeSuffix(".srt")

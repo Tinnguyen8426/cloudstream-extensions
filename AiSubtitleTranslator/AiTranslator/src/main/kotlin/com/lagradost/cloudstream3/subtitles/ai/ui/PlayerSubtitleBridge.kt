@@ -4,9 +4,13 @@ import android.app.Activity
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.View
 import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.subtitles.ai.server.AITranslatorLocalServer
+import java.lang.reflect.Field
+import java.lang.reflect.Method
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Snapshot of the subtitle track currently selected in the CloudStream player.
@@ -157,6 +161,118 @@ object PlayerSubtitleBridge {
     fun isPlayerActive(): Boolean = try { findPlayerFragment() != null } catch (_: Throwable) { false }
 
     fun activePlayerFragmentClass(): String? = try { findPlayerFragment()?.javaClass?.name } catch (_: Throwable) { null }
+
+    data class PlayerUiState(val active: Boolean, val uiVisible: Boolean)
+
+    private const val UI_SHOWING_METHOD = "isUIShowing"
+    private const val IS_SHOWING_FIELD = "isShowing"
+    private const val TOP_HOLDER_ID_NAME = "player_top_holder"
+
+    private val uiShowingMethods = ConcurrentHashMap<Class<*>, Method>()
+    private val uiShowingFields = ConcurrentHashMap<Class<*>, Field>()
+    private val uiShowingFieldMisses = ConcurrentHashMap.newKeySet<Class<*>>()
+    @Volatile private var topHolderIdCache: Int = -2
+    @Volatile private var uiUndetectableWarned = false
+
+    /**
+     * Resolves player existence and controls visibility in one fragment traversal.
+     * uiVisible follows the player's own controls (auto-hide after ~3s while playing).
+     */
+    fun readPlayerUiState(): PlayerUiState {
+        val fragment = try { findPlayerFragment() } catch (_: Throwable) { null }
+            ?: return PlayerUiState(false, true)
+        return PlayerUiState(true, isUiVisible(fragment))
+    }
+
+    private fun isUiVisible(fragment: Any): Boolean {
+        var methodSignal: Boolean? = null
+        try {
+            val method = uiShowingMethods[ fragment.javaClass ] ?: try {
+                fragment.javaClass.getMethod(UI_SHOWING_METHOD).also {
+                    uiShowingMethods[fragment.javaClass] = it
+                }
+            } catch (_: NoSuchMethodException) {
+                null
+            } catch (_: Throwable) {
+                null
+            }
+            if (method != null) {
+                methodSignal = method.invoke(fragment) as? Boolean
+            }
+        } catch (_: Throwable) {}
+
+        val fieldSignal = readIsShowingField(fragment)
+        val viewSignal = readTopHolderVisible(fragment)
+
+        // "Visible if any signal says visible" — isShowing flips false during buffering/retry
+        // flashes while the control bars are still on screen; trusting a single false signal
+        // makes the overlay blink. Hiding requires every available signal to agree.
+        if (methodSignal == true || fieldSignal == true || viewSignal == true) return true
+        if (methodSignal == false || fieldSignal == false || viewSignal == false) return false
+
+        if (!uiUndetectableWarned) {
+            uiUndetectableWarned = true
+            logW("Player UI visibility undetectable on ${fragment.javaClass.name}; defaulting to visible.")
+        }
+        return true
+    }
+
+    private fun readIsShowingField(fragment: Any): Boolean? {
+        var cls: Class<*>? = fragment.javaClass
+        while (cls != null) {
+            val current = cls
+            if (!uiShowingFieldMisses.contains(current)) {
+                val field = uiShowingFields[current] ?: try {
+                    val f = current.getDeclaredField(IS_SHOWING_FIELD)
+                    if (f.type == Boolean::class.javaPrimitiveType || f.type == java.lang.Boolean::class.java) {
+                        f.isAccessible = true
+                        uiShowingFields[current] = f
+                        f
+                    } else {
+                        uiShowingFieldMisses.add(current)
+                        null
+                    }
+                } catch (_: NoSuchFieldException) {
+                    uiShowingFieldMisses.add(current)
+                    null
+                } catch (_: Throwable) {
+                    null
+                }
+                if (field != null) {
+                    try {
+                        (field.get(fragment) as? Boolean)?.let { return it }
+                    } catch (_: Throwable) {
+                        // keep walking up
+                    }
+                }
+            }
+            cls = current.superclass
+        }
+        return null
+    }
+
+    private fun readTopHolderVisible(fragment: Any): Boolean? {
+        val root = try {
+            fragment.javaClass.getMethod("getView").invoke(fragment) as? View
+                ?: currentActivity()?.window?.decorView
+        } catch (_: Throwable) {
+            currentActivity()?.window?.decorView
+        } ?: return null
+
+        val cached = topHolderIdCache
+        val id = if (cached != -2) cached else try {
+            val resId = root.resources.getIdentifier(TOP_HOLDER_ID_NAME, "id", root.context.packageName)
+            topHolderIdCache = resId
+            resId
+        } catch (_: Throwable) {
+            0
+        }
+        if (id == 0) return null
+
+        val holder = try { root.findViewById<View>(id) } catch (_: Throwable) { null } ?: return null
+        return holder.isShown && holder.visibility == View.VISIBLE
+    }
+
 
     /**
      * Reads the currently preferred subtitle track from the player (main thread recommended).

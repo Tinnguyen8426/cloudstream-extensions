@@ -251,7 +251,13 @@ open class AITranslatorEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
                 try { PlayerSubtitleBridge.duration() } catch (_: Throwable) { null }
             },
             onInterimTrack = onInterimTrack,
-            onFinalTrack = onFinalTrack
+            onFinalTrack = onFinalTrack,
+            aliasKey = MediaContextManager.buildAliasKey(
+                provider = baseApi.name,
+                data = data,
+                targetLang = TranslatorConfig.targetLanguage,
+                model = TranslatorConfig.getEffectiveModel()
+            )
         )
         activeSession = session
 
@@ -322,6 +328,16 @@ open class AITranslatorEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
         val count = candidateCount.get()
         val accepted = session.acceptedCandidateCount
         logI(TAG, "baseApi.loadLinks for '${baseApi.name}' finished (result=$result, candidateCount=$count, accepted=$accepted)")
+
+        // Auto mode: surface a persisted translation even when the provider yields 0 candidates.
+        ManualTranslationButton.attach(session)
+        if (!session.isCancelled && !session.isTargetLanguageBypassed) {
+            try { session.serveAliasIfAvailable("loadLinks-done") } catch (t: Throwable) {
+                logW(TAG, "Alias serve after loadLinks failed: ${t.message}")
+            }
+        }
+        ManualTranslationButton.syncSoon()
+
         val syncCandidate = firstAcceptedCandidate.get()
         if (syncCandidate != null && !session.isCancelled && !session.isTargetLanguageBypassed) {
             session.preAnnounceIfNeeded(syncCandidate)
@@ -404,6 +420,23 @@ object MediaContextManager {
         val parsedEpisode = match?.groupValues?.getOrNull(1)?.toIntOrNull()
         val season = latestEpisode?.first ?: 1
         return season to (parsedEpisode ?: latestEpisode?.second)
+    }
+
+    /**
+     * Stable per-media identity (survives session keys and query-token rotation):
+     * SHA256("<provider>|<data without query>|S<s>E<e>|<targetLang>|<provider>|<model>").
+     */
+    fun buildAliasKey(provider: String, data: String, targetLang: String, model: String): String? {
+        return try {
+            val (season, episode) = resolveEpisode(data)
+            val base = data.substringBefore("?").trim()
+            val raw = "$provider|$base|S${season ?: "-"}E${episode ?: "-"}|$targetLang|$provider|$model"
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(raw.toByteArray(Charsets.UTF_8))
+            digest.joinToString("") { "%02x".format(it) }
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     fun setContext(response: LoadResponse) {

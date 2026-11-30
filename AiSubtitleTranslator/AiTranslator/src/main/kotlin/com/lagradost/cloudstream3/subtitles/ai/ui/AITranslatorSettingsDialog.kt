@@ -8,6 +8,7 @@ import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
+import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.subtitles.ai.cache.SubtitleCacheManager
 import com.lagradost.cloudstream3.subtitles.ai.client.AITranslatorFactory
 import com.lagradost.cloudstream3.subtitles.ai.config.TranslatorConfig
@@ -585,6 +586,20 @@ object AITranslatorSettingsDialog {
             }
         }
         rootLayout.addView(clearCacheButton)
+
+        val exportButton = Button(context).apply {
+            text = "[ Xuất phụ đề đã dịch gần nhất (SRT) ]"
+            textSize = 13f
+            setOnClickListener {
+                val activity = try { CommonActivity.activity } catch (_: Throwable) { null }
+                if (activity == null) {
+                    showToast(context, "Không tìm thấy màn hình hoạt động để xuất.")
+                } else {
+                    SubtitleExporter.showExportDialog(activity, null)
+                }
+            }
+        }
+        rootLayout.addView(exportButton)
 
         // =====================================================================
         // Dialog Action Buttons (Save, Reset, Close)

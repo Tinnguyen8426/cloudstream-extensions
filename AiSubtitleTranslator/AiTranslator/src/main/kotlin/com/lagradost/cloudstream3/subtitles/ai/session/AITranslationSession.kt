@@ -68,7 +68,8 @@ class AITranslationSession(
     val manual: Boolean = false,
     val playerDurationProvider: (() -> Long?)? = null,
     val onInterimTrack: ((SubtitleFile) -> Unit)? = null,
-    val onFinalTrack: ((SubtitleFile) -> Unit)? = null
+    val onFinalTrack: ((SubtitleFile) -> Unit)? = null,
+    val aliasKey: String? = null
 ) {
     companion object {
         private const val TAG = "AITranslationSession"
@@ -436,6 +437,223 @@ class AITranslationSession(
     var completedFile: File? = null
         private set
 
+    // ---------------------------------------------------------------------
+    // Media alias serving: reuse persisted translations before any refetch
+    // ---------------------------------------------------------------------
+
+    @Volatile
+    private var aliasServedFile: File? = null
+
+    @Volatile
+    private var aliasServedCacheKey: String? = null
+
+    @Volatile
+    private var aliasServedComplete: Boolean = false
+
+    @Volatile
+    private var aliasServedPath: String? = null
+
+    @Volatile
+    private var forceRetranslateRequested: Boolean = false
+
+    /**
+     * File that can be exported right now (full translation or partial/interim), if any.
+     */
+    fun cachedExportFile(): File? {
+        completedFile?.takeIf { it.exists() && it.length() > 0L }?.let { return it }
+        aliasServedFile?.takeIf { it.exists() && it.length() > 0L }?.let { return it }
+        return null
+    }
+
+    private fun loadAliasEntry(): SubtitleCacheManager.TranslationAlias? {
+        SubtitleCacheManager.loadAlias(context, sessionKey)?.let { return it }
+        val stableKey = aliasKey
+        if (!stableKey.isNullOrBlank()) {
+            return SubtitleCacheManager.loadAlias(context, stableKey)
+        }
+        return null
+    }
+
+    private fun resolveAliasEntryFile(): File? {
+        SubtitleCacheManager.resolveAliasFile(context, sessionKey)?.let { return it }
+        val stableKey = aliasKey
+        if (!stableKey.isNullOrBlank()) {
+            return SubtitleCacheManager.resolveAliasFile(context, stableKey)
+        }
+        return null
+    }
+
+    /**
+     * Serves a previously persisted translation (complete or partial) without touching the network.
+     * Idempotent; returns true when an alias file was resolved (see [aliasServedComplete]).
+     */
+    @Synchronized
+    fun serveAliasIfAvailable(reason: String = "lookup"): Boolean {
+        if (isCancelled || isTargetLanguageBypassed || forceRetranslateRequested) return false
+        val existing = aliasServedFile
+        if (existing != null && existing.exists() && existing.length() > 0L) return true
+
+        val alias = try { loadAliasEntry() } catch (_: Throwable) { null } ?: return false
+        val file = try { resolveAliasEntryFile() } catch (_: Throwable) { null } ?: return false
+        if (!file.exists() || file.length() <= 0L) return false
+
+        aliasServedFile = file
+        aliasServedCacheKey = alias.cacheKey
+        aliasServedComplete = alias.complete
+        aliasServedPath = file.absolutePath
+        completedFile = file
+
+        AITranslatorLocalServer.registerSession(sessionKey, this)
+        AITranslatorLocalServer.registerSessionKeyFile(sessionKey, file)
+        val streamUrl = AITranslatorLocalServer.registerSubtitle(file)
+        val model = alias.model.ifBlank { TranslatorConfig.getEffectiveModel() }
+        val baseLabel = buildAuthoritativeTrackLabel(targetLang, model)
+        val label = if (alias.complete) baseLabel else "$baseLabel (tạm)"
+        val finalUrl = appendCacheBuster(streamUrl, file)
+
+        logI(TAG, "Alias HIT ($reason): ${file.name} complete=${alias.complete} cues=${alias.translatedCueCount}/${alias.cueCount} for session $sessionKey")
+        notifyActivePlayer(label, finalUrl)
+        try {
+            onFinalTrack?.invoke(SubtitleFile(lang = label, url = finalUrl))
+        } catch (t: Throwable) {
+            logW(TAG, "Alias track callback failed: ${t.message}")
+        }
+
+        if (alias.complete) {
+            isCompleted = true
+            completionLatch.countDown()
+            if (TranslatorConfig.showProgressHUD || manual) {
+                try {
+                    TranslationProgressHUD.showSuccess("Đã nạp phụ đề từ bộ nhớ đệm (100%)")
+                } catch (_: Throwable) {}
+            }
+        }
+        if (manual) {
+            showToast("[AI Translator] Đã có bản dịch đã lưu, đang tải...")
+        }
+        return true
+    }
+
+    /**
+     * Persists an alias under both the live session key and the stable per-media key.
+     */
+    private fun persistAlias(
+        cacheKey: String,
+        file: File,
+        complete: Boolean,
+        cues: List<SubtitleCue>,
+        translations: Map<Int, String>,
+        sourceContentHash: String,
+        candidate: SubtitleFile?,
+        effectiveModel: String
+    ) {
+        try {
+            val translatedCueCount = cues.count { cue ->
+                val t = translations[cue.index]
+                !t.isNullOrBlank() && !isUntranslatedCue(
+                    cue.rawText,
+                    SubtitleReconstructor.unmaskTags(t, cue.tagMap),
+                    targetLang
+                )
+            }
+            val sourceUrlIdentity = try {
+                val uri = URI(candidate?.url ?: mediaPayload)
+                "${uri.host?.lowercase(Locale.ROOT).orEmpty()}${uri.path.orEmpty()}"
+            } catch (_: Throwable) {
+                ""
+            }
+            val prev = try { loadAliasEntry() } catch (_: Throwable) { null }
+            val now = System.currentTimeMillis()
+            val alias = SubtitleCacheManager.TranslationAlias(
+                cacheKey = cacheKey,
+                fileName = file.name,
+                complete = complete,
+                cueCount = cues.size,
+                translatedCueCount = translatedCueCount,
+                sourceContentHash = sourceContentHash,
+                sourceName = candidate?.lang.orEmpty(),
+                sourceLang = candidate?.lang.orEmpty(),
+                sourceUrlIdentity = sourceUrlIdentity,
+                mediaTitle = mediaContext?.title.orEmpty(),
+                targetLang = targetLang,
+                provider = TranslatorConfig.provider,
+                model = effectiveModel,
+                createdAt = prev?.createdAt?.takeIf { it > 0L } ?: now,
+                updatedAt = now
+            )
+            SubtitleCacheManager.saveAlias(context, sessionKey, alias)
+            aliasKey?.takeIf { it.isNotBlank() }?.let { stableKey ->
+                SubtitleCacheManager.saveAlias(context, stableKey, alias)
+            }
+            aliasServedFile = file
+            aliasServedCacheKey = cacheKey
+            aliasServedComplete = complete
+            aliasServedPath = file.absolutePath
+            logI(TAG, "Alias persisted (complete=$complete): ${file.name} ($translatedCueCount/${cues.size} cues)")
+        } catch (t: Throwable) {
+            logW(TAG, "persistAlias failed: ${t.message}")
+        }
+    }
+
+    /**
+     * Best-effort partial save on cancellation/failure: writes an interim SRT + alias,
+     * without re-registering the server mapping (a cancelled session must not serve).
+     */
+    private fun persistInterimSnapshot(
+        cacheKey: String,
+        cues: List<SubtitleCue>,
+        translations: Map<Int, String>,
+        sourceContentHash: String,
+        candidate: SubtitleFile?,
+        effectiveModel: String
+    ) {
+        try {
+            val reconciled = SubtitleReconciler.autoHealingReconcile(cues, translations)
+            val srt = SubtitleReconstructor.buildSubRip(cues, reconciled)
+            val file = SubtitleCacheManager.saveFullFile(context, "$cacheKey${SubtitleCacheManager.INTERIM_SUFFIX}", srt)
+            persistAlias(cacheKey, file, complete = false, cues = cues, translations = translations,
+                sourceContentHash = sourceContentHash, candidate = candidate, effectiveModel = effectiveModel)
+            logI(TAG, "Interim snapshot persisted on cancel/failure: ${file.name}")
+        } catch (t: Throwable) {
+            logW(TAG, "persistInterimSnapshot failed: ${t.message}")
+        }
+    }
+
+    /**
+     * Seeds already-translated cue text from a persisted SRT. A cached SRT may be a
+     * partial interim snapshot (translated subset only, or a full timeline whose
+     * untranslated cues fell back to source text) and the SRT roundtrip can drop a
+     * couple of blank cues, so exact count/order alignment is unreliable. When the
+     * counts differ, align each cached cue to the source cue with the same start time.
+     */
+    private fun seedFromTranslatedSrt(sourceCues: List<SubtitleCue>, srtText: String): Map<Int, String> {
+        val translated = try {
+            SubtitleParser.parse(srtText)
+        } catch (_: Throwable) {
+            return emptyMap()
+        }
+        if (translated.isEmpty()) return emptyMap()
+        val out = LinkedHashMap<Int, String>()
+        if (translated.size == sourceCues.size) {
+            sourceCues.zip(translated).forEach { (src, tr) ->
+                if (!isUntranslatedCue(src.rawText, tr.rawText, targetLang)) {
+                    out[src.index] = tr.rawText
+                }
+            }
+        } else {
+            val byStart = HashMap<Long, SubtitleCue>(sourceCues.size * 2)
+            sourceCues.forEach { byStart.putIfAbsent(it.startMs, it) }
+            translated.forEach { tr ->
+                val src = byStart[tr.startMs] ?: return@forEach
+                if (!isUntranslatedCue(src.rawText, tr.rawText, targetLang)) {
+                    out[src.index] = tr.rawText
+                }
+            }
+        }
+        logI(TAG, "Seeded ${out.size}/${sourceCues.size} cues from cached SRT")
+        return out
+    }
+
     private fun reprioritizePendingChunksLocked(posMs: Long) {
         val chunksSnapshot = currentChunks ?: return
         if (pendingChunkIndices.size <= 1) return
@@ -712,15 +930,21 @@ class AITranslationSession(
 
     /**
      * Explicitly starts a translation session for a candidate file (manual mode entry point).
+     * forceRetranslate bypasses the persisted alias and chunk resume for this episode.
      */
-    fun startSession(subtitleFile: SubtitleFile): Job {
+    fun startSession(subtitleFile: SubtitleFile, forceRetranslate: Boolean = false): Job {
         cancelCurrentJob()
         synchronized(this) {
             if (manual) {
                 // Allow retry after a HUD cancel without reopening the episode
                 isCancelled = false
                 isTargetLanguageBypassed = false
+                aliasServedFile = null
+                aliasServedCacheKey = null
+                aliasServedComplete = false
+                aliasServedPath = null
             }
+            forceRetranslateRequested = forceRetranslate
             val score = SubtitlePriorityEvaluator.calculateScore(
                 subFile = subtitleFile,
                 targetLang = targetLang,
@@ -733,6 +957,9 @@ class AITranslationSession(
             completionLatch = CountDownLatch(1)
             AITranslatorLocalServer.registerSession(sessionKey, this)
             val job = sessionScope.launch {
+                if (!forceRetranslate) {
+                    try { serveAliasIfAvailable("startSession") } catch (_: Throwable) {}
+                }
                 processCandidate(subtitleFile, preAnnounceAfterDebounce = false)
             }
             translationJob = job
@@ -846,6 +1073,12 @@ class AITranslationSession(
         preAnnounceAfterDebounce: Boolean = false
     ) = withContext(Dispatchers.IO) {
         currentProcessingUrl = candidate.url
+        val forceRetranslate = forceRetranslateRequested.also { forceRetranslateRequested = false }
+        var cacheKeyRef: String? = null
+        var cuesRef: List<SubtitleCue>? = null
+        var translationsRef: Map<Int, String>? = null
+        var sourceHashRef: String = ""
+        val effectiveModelRef = TranslatorConfig.getEffectiveModel()
 
         try {
             // Brief debounce to allow higher-priority candidates from concurrent enrichers to arrive
@@ -858,18 +1091,32 @@ class AITranslationSession(
                 preAnnounceIfNeeded(candidate)
             }
 
-            val isCustomLocal = TranslatorConfig.provider == TranslatorConfig.PROVIDER_CUSTOM && TranslatorConfig.customBaseUrl.isNotBlank()
-            if (clientOverride == null && TranslatorConfig.apiKey.isBlank() && !isCustomLocal) {
-                logE(TAG, "AI Translator API key is missing. Please configure your API key in Settings.")
-                showToast("[AI Translator] Chưa cấu hình API Key trong Cài đặt.")
+            // Cache-first: serve any persisted translation before requiring keys or network.
+            val aliasServed = if (!forceRetranslate) {
+                try { serveAliasIfAvailable("processCandidate") } catch (_: Throwable) { false }
+            } else false
+            val targetName = getTargetLanguageDisplayName(targetLang)
+            if (aliasServed && aliasServedComplete) {
+                logI(TAG, "Alias complete for session $sessionKey; skipping source fetch and translation.")
+                showToast("[AI Translator] Đã nạp phụ đề $targetName từ bộ nhớ đệm.")
                 return@withContext
             }
 
-            val targetName = getTargetLanguageDisplayName(targetLang)
+            val isCustomLocal = TranslatorConfig.provider == TranslatorConfig.PROVIDER_CUSTOM && TranslatorConfig.customBaseUrl.isNotBlank()
+            if (clientOverride == null && TranslatorConfig.apiKey.isBlank() && !isCustomLocal) {
+                if (aliasServed) {
+                    logW(TAG, "AI Translator API key missing; keeping persisted partial translation only.")
+                } else {
+                    logE(TAG, "AI Translator API key is missing. Please configure your API key in Settings.")
+                    showToast("[AI Translator] Chưa cấu hình API Key trong Cài đặt.")
+                }
+                return@withContext
+            }
+
             showToast("[AI Translator] Bắt đầu dịch phụ đề sang $targetName...")
             logI(TAG, "Starting translation pipeline for candidate '${candidate.lang}' (${candidate.url})")
 
-            val effectiveModel = TranslatorConfig.getEffectiveModel()
+            val effectiveModel = effectiveModelRef
             if (TranslatorConfig.showProgressHUD || manual) {
                 try {
                     TranslationProgressHUD.show(
@@ -886,6 +1133,15 @@ class AITranslationSession(
             // Step 1: Download raw subtitle bytes
             val rawBytes = fetchSubtitleBytes(candidate.url, candidate.headers)
             if (rawBytes == null || rawBytes.isEmpty()) {
+                if (aliasServed) {
+                    logW(TAG, "Source fetch failed but a persisted translation is being served; continuing from cache.")
+                    if (TranslatorConfig.showProgressHUD || manual) {
+                        try {
+                            TranslationProgressHUD.updateStatus("Không tải được nguồn; đang dùng bản dịch đã lưu.")
+                        } catch (_: Throwable) {}
+                    }
+                    return@withContext
+                }
                 logE(TAG, "Failed to download subtitle content from: ${candidate.url}")
                 onCandidateFailed(candidate, "[AI Translator] Lỗi: Không thể tải tệp phụ đề gốc (${candidate.lang}).")
                 return@withContext
@@ -895,6 +1151,10 @@ class AITranslationSession(
             // Step 2: Multi-charset normalization
             val rawContent = decodeSubtitleText(rawBytes)
             if (rawContent.isBlank()) {
+                if (aliasServed) {
+                    logW(TAG, "Decoded subtitle content is blank; keeping persisted translation only.")
+                    return@withContext
+                }
                 logE(TAG, "Decoded subtitle content is blank from: ${candidate.url}")
                 onCandidateFailed(candidate, "[AI Translator] Lỗi: Phụ đề gốc không có nội dung văn bản.")
                 return@withContext
@@ -908,51 +1168,120 @@ class AITranslationSession(
                 model = effectiveModel,
                 glossary = TranslatorConfig.customGlossary
             )
+            cacheKeyRef = cacheKey
+            val sourceContentHash = SubtitleCacheManager.computeContentHash(rawContent)
+            sourceHashRef = sourceContentHash
 
-            // Step 4: Tier 1 Cache Verification (0ms delivery on hit, with untranslated-cue poison guard)
-            val cachedFile = SubtitleCacheManager.getFullFile(context, cacheKey)
-            if (cachedFile != null && cachedFile.exists() && cachedFile.length() > 0L) {
-                val sourceCuesForVerify = SubtitleParser.parse(rawContent)
-                val cachedCues = try {
-                    SubtitleParser.parse(cachedFile.readText(Charsets.UTF_8))
-                } catch (_: Throwable) {
-                    emptyList()
-                }
-                val isCacheClean = sourceCuesForVerify.isNotEmpty() &&
-                    cachedCues.size == sourceCuesForVerify.size &&
-                    sourceCuesForVerify.zip(cachedCues).none { (src, tr) ->
-                        isUntranslatedCue(src.rawText, tr.rawText, targetLang)
-                    }
-                if (isCacheClean) {
-                    logI(TAG, "Tier 1 Full Cache HIT for key: $cacheKey")
-                    completedFile = cachedFile
-                    AITranslatorLocalServer.registerSessionKeyFile(sessionKey, cachedFile)
-                    val streamUrl = AITranslatorLocalServer.registerSubtitle(cachedFile)
-                    val trackLabel = buildAuthoritativeTrackLabel(targetLang, effectiveModel)
-                    val finalUrl = appendCacheBuster(streamUrl, cachedFile)
-                    notifyActivePlayer(trackLabel, finalUrl)
-                    onFinalTrack?.invoke(SubtitleFile(lang = trackLabel, url = finalUrl))
-                    showToast("[AI Translator] Đã nạp phụ đề $targetName từ bộ nhớ đệm.")
-                    isCompleted = true
-                    completionLatch.countDown()
-                    if (TranslatorConfig.showProgressHUD || manual) {
-                        try {
-                            TranslationProgressHUD.showSuccess("Đã nạp phụ đề từ bộ nhớ đệm (100%)")
-                        } catch (_: Throwable) {}
-                    }
-                    return@withContext
-                } else {
-                    logW(TAG, "Tier 1 Full Cache integrity failed for $cacheKey (src=${sourceCuesForVerify.size}, cached=${cachedCues.size}). Purging poisoned file.")
-                    try { cachedFile.delete() } catch (_: Throwable) {}
-                }
-            }
-
-            // Step 5: Parse Subtitle into Cues
+            // Step 4: Parse source cues once (shared by cache verification and translation)
             val cues = SubtitleParser.parse(rawContent)
             if (cues.isEmpty()) {
                 logE(TAG, "Subtitle parser extracted 0 valid cues from content: ${candidate.url}")
                 onCandidateFailed(candidate, "[AI Translator] Lỗi: Không phân tích được định dạng phụ đề.")
                 return@withContext
+            }
+            cuesRef = cues
+
+            // Step 4b: Tier 1 / alias-backed verification with poison quarantine (never blind-delete)
+            var partialSeed: Map<Int, String> = emptyMap()
+            if (!forceRetranslate) {
+                val directCached = SubtitleCacheManager.getFullFile(context, cacheKey)
+                val aliasCached = if (directCached == null) {
+                    val alias = try { loadAliasEntry() } catch (_: Throwable) { null }
+                    if (alias != null && alias.cacheKey == cacheKey) {
+                        try { resolveAliasEntryFile() } catch (_: Throwable) { null }
+                    } else {
+                        null
+                    }
+                } else {
+                    null
+                }
+                val tierFile = directCached ?: aliasCached
+                if (tierFile != null && tierFile.exists() && tierFile.length() > 0L) {
+                    val cachedText = try { tierFile.readText(Charsets.UTF_8) } catch (_: Throwable) { null }
+                    val cachedCues = cachedText?.let { text ->
+                        try { SubtitleParser.parse(text) } catch (_: Throwable) { emptyList() }
+                    } ?: emptyList()
+                    val sizeMatch = cachedCues.isNotEmpty() && cachedCues.size == cues.size
+                    val clean = sizeMatch && cues.zip(cachedCues).none { (src, tr) ->
+                        isUntranslatedCue(src.rawText, tr.rawText, targetLang)
+                    }
+                    when {
+                        clean -> {
+                            logI(TAG, "Tier 1 Full Cache HIT for key: $cacheKey")
+                            completedFile = tierFile
+                            AITranslatorLocalServer.registerSessionKeyFile(sessionKey, tierFile)
+                            val streamUrl = AITranslatorLocalServer.registerSubtitle(tierFile)
+                            val trackLabel = buildAuthoritativeTrackLabel(targetLang, effectiveModel)
+                            val finalUrl = appendCacheBuster(streamUrl, tierFile)
+                            if (aliasServedPath != tierFile.absolutePath) {
+                                notifyActivePlayer(trackLabel, finalUrl)
+                                try {
+                                    onFinalTrack?.invoke(SubtitleFile(lang = trackLabel, url = finalUrl))
+                                } catch (t: Throwable) {
+                                    logW(TAG, "Final track callback failed: ${t.message}")
+                                }
+                            }
+                            val cachedTranslations = cues.zip(cachedCues).associate { (src, tr) -> src.index to tr.rawText }
+                            persistAlias(cacheKey, tierFile, complete = true, cues = cues, translations = cachedTranslations,
+                                sourceContentHash = sourceContentHash, candidate = candidate, effectiveModel = effectiveModel)
+                            showToast("[AI Translator] Đã nạp phụ đề $targetName từ bộ nhớ đệm.")
+                            isCompleted = true
+                            completionLatch.countDown()
+                            if (TranslatorConfig.showProgressHUD || manual) {
+                                try {
+                                    TranslationProgressHUD.showSuccess("Đã nạp phụ đề từ bộ nhớ đệm (100%)")
+                                } catch (_: Throwable) {}
+                            }
+                            return@withContext
+                        }
+                        sizeMatch -> {
+                            partialSeed = cachedText?.let { seedFromTranslatedSrt(cues, it) } ?: emptyMap()
+                            logI(TAG, "Tier 1 partial cache reused: ${partialSeed.size}/${cues.size} cues seeded for $cacheKey.")
+                            persistAlias(cacheKey, tierFile, complete = false, cues = cues, translations = partialSeed,
+                                sourceContentHash = sourceContentHash, candidate = candidate, effectiveModel = effectiveModel)
+                        }
+                        else -> {
+                            logW(TAG, "Tier 1 timeline mismatch (src=${cues.size}, cached=${cachedCues.size}) for $cacheKey; quarantining stale file.")
+                            SubtitleCacheManager.quarantineStaleFile(context, tierFile.name)
+                            SubtitleCacheManager.deleteAlias(context, sessionKey)
+                            aliasKey?.takeIf { it.isNotBlank() }?.let { SubtitleCacheManager.deleteAlias(context, it) }
+                        }
+                    }
+                }
+            }
+
+            // Step 4c: Legacy interim probe (backward compatibility with older caches)
+            if (partialSeed.isEmpty() && !forceRetranslate) {
+                val legacyInterim = SubtitleCacheManager.getFullFile(
+                    context, "$cacheKey${SubtitleCacheManager.INTERIM_SUFFIX}"
+                )
+                if (legacyInterim != null && legacyInterim.absolutePath != aliasServedPath) {
+                    val legacyText = try { legacyInterim.readText(Charsets.UTF_8) } catch (_: Throwable) { null }
+                    if (legacyText != null) {
+                        partialSeed = seedFromTranslatedSrt(cues, legacyText)
+                        if (partialSeed.isNotEmpty()) {
+                            logI(TAG, "Legacy interim reused: ${partialSeed.size}/${cues.size} cues seeded.")
+                        }
+                    }
+                }
+            }
+
+            // Step 4d: Alias-backed seed. The alias index is keyed by stable media identity, so it
+            // still resolves when the refetched source encodes differently (new cacheKey) and both
+            // probes above miss. Without this, resume would re-translate every cue from scratch.
+            if (partialSeed.isEmpty() && !forceRetranslate) {
+                val served = aliasServedFile
+                if (served != null && served.exists() && served.length() > 0L) {
+                    val servedText = try { served.readText(Charsets.UTF_8) } catch (_: Throwable) { null }
+                    if (servedText != null) {
+                        partialSeed = seedFromTranslatedSrt(cues, servedText)
+                        if (partialSeed.isNotEmpty()) {
+                            logI(TAG, "Alias seed reused: ${partialSeed.size}/${cues.size} cues seeded from ${served.name} (cacheKey drift).")
+                        } else {
+                            logW(TAG, "Alias seed skipped: cue alignment mismatch for ${served.name}.")
+                        }
+                    }
+                }
             }
 
             // Step 5b: Partial-track safeguard (auto mode only). Rejects signs/songs/truncated tracks
@@ -971,7 +1300,18 @@ class AITranslationSession(
             }
 
             // Step 6: Load Tier 2 Progressive Chunk Cache & Split Progressively (Chunk 0: 12-15, Chunks 1..N: 25-45)
+            // Chunk cache always wins over the SRT seed (putIfAbsent preserves fresher chunk data).
             val existingTranslations = ConcurrentHashMap<Int, String>(SubtitleCacheManager.loadChunks(context, cacheKey))
+            translationsRef = existingTranslations
+            if (partialSeed.isNotEmpty()) {
+                var seeded = 0
+                for ((idx, text) in partialSeed) {
+                    if (existingTranslations.putIfAbsent(idx, text) == null) seeded++
+                }
+                if (seeded > 0) {
+                    logI(TAG, "Seeded $seeded/${cues.size} cues from persisted translation (chunk cache kept the rest).")
+                }
+            }
             val maxChunkSize = TranslatorConfig.maxChunkCues.coerceIn(25, 50)
             val pauseMs = TranslatorConfig.dynamicScenePauseMs
             val chunks = splitIntoProgressiveChunks(
@@ -1268,12 +1608,15 @@ class AITranslationSession(
                                 cue.index to (existingTranslations[cue.index] ?: cue.rawText)
                             }
                             val interimSrt = SubtitleReconstructor.buildSubRip(cues, interimReconciled)
-                            val interimFile = SubtitleCacheManager.saveFullFile(context, "${cacheKey}_interim", interimSrt)
+                            val interimFile = SubtitleCacheManager.saveFullFile(context, "$cacheKey${SubtitleCacheManager.INTERIM_SUFFIX}", interimSrt)
                             completedFile = interimFile
                             AITranslatorLocalServer.registerSessionKeyFile(sessionKey, interimFile)
                             completionLatch.countDown()
                             logI(TAG, "Chunk 0 interim subtitle assembled and registered (${interimFile.length()} bytes) for session $sessionKey")
-                            if (manual) {
+                            persistAlias(cacheKey, interimFile, complete = false, cues = cues,
+                                translations = HashMap(existingTranslations), sourceContentHash = sourceContentHash,
+                                candidate = candidate, effectiveModel = effectiveModel)
+                            if (manual && aliasServedPath != interimFile.absolutePath) {
                                 try {
                                     val interimUrl = AITranslatorLocalServer.getSubtitleUrl(sessionKey)
                                     val interimLabel = "[AI] ${getTargetLanguageDisplayName(targetLang)} (tạm)"
@@ -1384,7 +1727,7 @@ class AITranslationSession(
                 SubtitleCacheManager.saveFullFile(context, cacheKey, fullSrt)
             } else {
                 logW(TAG, "Translation incomplete ($failedOrUntranslated untranslated/missing cues, quotaAborted=${quotaAborted.get()}). Emitting _interim SRT without poisoning Tier 1 cache.")
-                SubtitleCacheManager.saveFullFile(context, "${cacheKey}_interim", fullSrt)
+                SubtitleCacheManager.saveFullFile(context, "$cacheKey${SubtitleCacheManager.INTERIM_SUFFIX}", fullSrt)
             }
             completedFile = fullFile
             AITranslatorLocalServer.registerSessionKeyFile(sessionKey, fullFile)
@@ -1392,12 +1735,18 @@ class AITranslationSession(
             val authoritativeLabel = buildAuthoritativeTrackLabel(targetLang, effectiveModel)
             val finalUrl = appendCacheBuster(streamUrl, fullFile)
 
+            persistAlias(cacheKey, fullFile, complete = allClean, cues = cues,
+                translations = HashMap(existingTranslations), sourceContentHash = sourceContentHash,
+                candidate = candidate, effectiveModel = effectiveModel)
+
             logI(TAG, "Translation completed (allClean=$allClean). Emitting authoritative track: '$authoritativeLabel'")
-            notifyActivePlayer(authoritativeLabel, finalUrl)
-            try {
-                onFinalTrack?.invoke(SubtitleFile(lang = authoritativeLabel, url = finalUrl))
-            } catch (t: Throwable) {
-                logW(TAG, "Final track callback failed: ${t.message}")
+            if (aliasServedPath != fullFile.absolutePath) {
+                notifyActivePlayer(authoritativeLabel, finalUrl)
+                try {
+                    onFinalTrack?.invoke(SubtitleFile(lang = authoritativeLabel, url = finalUrl))
+                } catch (t: Throwable) {
+                    logW(TAG, "Final track callback failed: ${t.message}")
+                }
             }
             if (allClean) {
                 showToast("[AI Translator] Phụ đề $targetName đã dịch xong và sẵn sàng!")
@@ -1420,6 +1769,14 @@ class AITranslationSession(
             if (t is CancellationException) throw t
             logE(TAG, "Unexpected error in translation pipeline for '${candidate.lang}': ${t.message}", t)
             onCandidateFailed(candidate, "[AI Translator] Lỗi dịch phụ đề: ${t.message ?: "Không xác định"}")
+        } finally {
+            // Persist whatever was translated on cancel/failure so the next open can resume.
+            val ck = cacheKeyRef
+            val cs = cuesRef
+            val tr = translationsRef
+            if (!isCompleted && !isTargetLanguageBypassed && ck != null && !cs.isNullOrEmpty() && !tr.isNullOrEmpty()) {
+                persistInterimSnapshot(ck, cs, HashMap(tr), sourceHashRef, candidate, effectiveModelRef)
+            }
         }
     }
 

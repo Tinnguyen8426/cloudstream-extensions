@@ -27,6 +27,9 @@ class AITranslatorPlugin : Plugin() {
         private const val TAG = "AITranslatorPlugin"
         private const val HOIST_POLLING_INTERVAL_MS = 3000L
         private const val MANUAL_BUTTON_POLL_INTERVAL_MS = 1000L
+        // Fast cadence only while the manual button can be on screen; mirrors the
+        // player's ~3s controls auto-hide with imperceptible latency.
+        private const val MANUAL_BUTTON_FAST_POLL_INTERVAL_MS = 250L
     }
 
     private val pluginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -80,7 +83,7 @@ class AITranslatorPlugin : Plugin() {
             }
         }
 
-        // 6. Manual-mode overlay button driver (1s; no-ops outside manual mode)
+        // 6. Manual-mode overlay driver (fast while interactable; no-ops outside manual mode)
         manualButtonJob = pluginScope.launch {
             while (isActive) {
                 try {
@@ -89,7 +92,12 @@ class AITranslatorPlugin : Plugin() {
                     if (e is CancellationException) throw e
                     logW(TAG, "Manual button sync error: ${e.message}")
                 }
-                delay(MANUAL_BUTTON_POLL_INTERVAL_MS)
+                val interval = if (ManualTranslationButton.isFastPollNeeded()) {
+                    MANUAL_BUTTON_FAST_POLL_INTERVAL_MS
+                } else {
+                    MANUAL_BUTTON_POLL_INTERVAL_MS
+                }
+                delay(interval)
             }
         }
     }
