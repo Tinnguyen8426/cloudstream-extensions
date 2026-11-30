@@ -1613,10 +1613,11 @@ class AITranslationSession(
                             AITranslatorLocalServer.registerSessionKeyFile(sessionKey, interimFile)
                             completionLatch.countDown()
                             logI(TAG, "Chunk 0 interim subtitle assembled and registered (${interimFile.length()} bytes) for session $sessionKey")
+                            val servedBeforeInterim = aliasServedPath
                             persistAlias(cacheKey, interimFile, complete = false, cues = cues,
                                 translations = HashMap(existingTranslations), sourceContentHash = sourceContentHash,
                                 candidate = candidate, effectiveModel = effectiveModel)
-                            if (manual && aliasServedPath != interimFile.absolutePath) {
+                            if (manual && servedBeforeInterim != interimFile.absolutePath) {
                                 try {
                                     val interimUrl = AITranslatorLocalServer.getSubtitleUrl(sessionKey)
                                     val interimLabel = "[AI] ${getTargetLanguageDisplayName(targetLang)} (tạm)"
@@ -1735,12 +1736,13 @@ class AITranslationSession(
             val authoritativeLabel = buildAuthoritativeTrackLabel(targetLang, effectiveModel)
             val finalUrl = appendCacheBuster(streamUrl, fullFile)
 
+            val servedBeforeFinal = aliasServedPath
             persistAlias(cacheKey, fullFile, complete = allClean, cues = cues,
                 translations = HashMap(existingTranslations), sourceContentHash = sourceContentHash,
                 candidate = candidate, effectiveModel = effectiveModel)
 
             logI(TAG, "Translation completed (allClean=$allClean). Emitting authoritative track: '$authoritativeLabel'")
-            if (aliasServedPath != fullFile.absolutePath) {
+            if (servedBeforeFinal != fullFile.absolutePath) {
                 notifyActivePlayer(authoritativeLabel, finalUrl)
                 try {
                     onFinalTrack?.invoke(SubtitleFile(lang = authoritativeLabel, url = finalUrl))

@@ -9,6 +9,7 @@ import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.subtitles.ai.server.AITranslatorLocalServer
 import java.lang.reflect.Field
+import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
 
@@ -69,40 +70,88 @@ object PlayerSubtitleBridge {
         null
     }
 
-    private fun findPlayerFragment(): Any? {
-        val activity = currentActivity() ?: return null
+    /** Walks the class hierarchy so protected/renamed getters keep working. */
+    private fun findByGetPlayer(fragment: Any?): Any? {
+        if (fragment == null) return null
+        var cls: Class<*>? = fragment.javaClass
+        while (cls != null) {
+            try {
+                val method = cls.getDeclaredMethod("getPlayer")
+                method.isAccessible = true
+                return method.invoke(fragment)
+            } catch (_: NoSuchMethodException) {
+                cls = cls.superclass
+            } catch (_: Throwable) {
+                return null
+            }
+        }
+        return try {
+            fragment.javaClass.getMethod("getPlayer").invoke(fragment)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private data class FragmentScan(val fragment: Any?, val diagnostics: String)
+
+    private fun scanPlayerFragment(verbose: Boolean): FragmentScan {
+        val activity = currentActivity() ?: return FragmentScan(null, "no activity")
         val fm = try {
             activity.javaClass.getMethod("getSupportFragmentManager").invoke(activity)
         } catch (_: Throwable) {
             null
-        } ?: return null
+        } ?: return FragmentScan(null, "no fragment manager")
 
         val fragments = mutableListOf<Any>()
         collectFragments(fm, 0, fragments)
-        for (fragment in fragments) {
+
+        val candidates = fragments.filter { fragment ->
             val base = playerFragmentBaseClass
-            if (base != null && !base.isInstance(fragment)) continue
-            var cls: Class<*>? = fragment.javaClass
-            while (cls != null) {
-                try {
-                    val method = cls.getMethod("getPlayer")
-                    val player = method.invoke(fragment)
-                    if (player != null) return fragment
-                    break
-                } catch (_: NoSuchMethodException) {
-                    cls = cls.superclass
-                } catch (_: Throwable) {
-                    break
-                }
-            }
+            if (base != null) base.isInstance(fragment) else hasGetPlayer(fragment)
         }
-        return null
+        // The full-screen fragment wins over the result-page mini player.
+        val ordered = candidates.sortedByDescending { it.javaClass.name.contains("GeneratorPlayer") }
+
+        var fallback: Any? = null
+        val diag = StringBuilder("frags=${fragments.size} cand=${candidates.size}")
+        for (fragment in ordered) {
+            val player = findByGetPlayer(fragment)
+            if (verbose) {
+                diag.append(" [")
+                    .append(fragment.javaClass.simpleName)
+                    .append(": player=")
+                    .append(player?.javaClass?.simpleName ?: "null")
+                    .append(" active=")
+                    .append(invokeNoArg(player, "isActive").value)
+                    .append("]")
+            }
+            if (player == null) continue
+            if ((invokeNoArg(player, "isActive").value as? Boolean) == true) {
+                return FragmentScan(fragment, diag.toString())
+            }
+            if (fallback == null) fallback = fragment
+        }
+        return FragmentScan(fallback, diag.toString())
     }
 
-    private fun playerOf(fragment: Any?): Any? {
-        if (fragment == null) return null
-        return try { fragment.javaClass.getMethod("getPlayer").invoke(fragment) } catch (_: Throwable) { null }
+    private fun hasGetPlayer(fragment: Any): Boolean {
+        var cls: Class<*>? = fragment.javaClass
+        while (cls != null) {
+            try {
+                cls.getDeclaredMethod("getPlayer")
+                return true
+            } catch (_: NoSuchMethodException) {
+                cls = cls.superclass
+            } catch (_: Throwable) {
+                return false
+            }
+        }
+        return false
     }
+
+    private fun findPlayerFragment(): Any? = scanPlayerFragment(false).fragment
+
+    private fun playerOf(fragment: Any?): Any? = findByGetPlayer(fragment)
 
     private fun resolveViewModel(fragment: Any?): Any? {
         if (fragment != null) {
@@ -134,17 +183,67 @@ object PlayerSubtitleBridge {
         }
     }
 
-    private fun invokeMethod(target: Any?, methodName: String, arg: Any?): Any? {
-        if (target == null) return null
+    private data class Inv(val ok: Boolean, val value: Any?, val detail: String)
+
+    private fun invokeOne(target: Any?, name: String, arg: Any?): Inv {
+        if (target == null) return Inv(false, null, "target=null")
+        val methods = try {
+            target.javaClass.methods.filter { it.name == name }
+        } catch (t: Throwable) {
+            return Inv(false, null, "method list failed: ${t.javaClass.simpleName}")
+        }
+        if (methods.isEmpty()) {
+            return Inv(false, null, "no method '$name' on ${target.javaClass.simpleName}")
+        }
+        val method = methods.firstOrNull {
+            it.parameterTypes.size == 1 && arg != null && it.parameterTypes[0].isInstance(arg)
+        } ?: methods.firstOrNull { it.parameterTypes.size == 1 }
+        ?: return Inv(
+            false, null,
+            "no 1-arg overload: " + methods.joinToString { m -> m.parameterTypes.simpleSignature() }
+        )
         return try {
-            val method = target.javaClass.methods.firstOrNull {
-                it.name == methodName && it.parameterTypes.size == 1
-            } ?: return null
-            method.invoke(target, arg)
-        } catch (_: Throwable) {
-            null
+            Inv(true, method.invoke(target, arg), "(${method.parameterTypes[0].simpleName})")
+        } catch (t: InvocationTargetException) {
+            Inv(false, null, "threw ${t.targetException?.javaClass?.simpleName}: ${t.targetException?.message}")
+        } catch (t: Throwable) {
+            Inv(false, null, "threw ${t.javaClass.simpleName}: ${t.message}")
         }
     }
+
+    private fun invokeNoArg(target: Any?, name: String): Inv {
+        if (target == null) return Inv(false, null, "target=null")
+        return try {
+            val method = target.javaClass.methods.firstOrNull {
+                it.name == name && it.parameterTypes.isEmpty()
+            } ?: return Inv(false, null, "no 0-arg '$name'")
+            Inv(true, method.invoke(target), "()")
+        } catch (t: InvocationTargetException) {
+            Inv(false, null, "threw ${t.targetException?.javaClass?.simpleName}: ${t.targetException?.message}")
+        } catch (t: Throwable) {
+            Inv(false, null, "threw ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
+
+    private fun setFieldDeep(target: Any, fieldName: String, value: Any?): Boolean {
+        var cls: Class<*>? = target.javaClass
+        while (cls != null) {
+            try {
+                val field = cls.getDeclaredField(fieldName)
+                field.isAccessible = true
+                field.set(target, value)
+                return true
+            } catch (_: NoSuchFieldException) {
+                cls = cls.superclass
+            } catch (_: Throwable) {
+                return false
+            }
+        }
+        return false
+    }
+
+    private fun Array<Class<*>>.simpleSignature(): String =
+        "(" + joinToString { it.simpleName } + ")"
 
     private fun createSubtitleData(subFile: SubtitleFile): Any? {
         return try {
@@ -277,8 +376,10 @@ object PlayerSubtitleBridge {
     /**
      * Reads the currently preferred subtitle track from the player (main thread recommended).
      */
-    fun currentPreferredTrack(): PreferredSubtitleTrack? {
-        val player = playerOf(findPlayerFragment()) ?: return null
+    fun currentPreferredTrack(): PreferredSubtitleTrack? = currentPreferredTrackOf(findPlayerFragment())
+
+    private fun currentPreferredTrackOf(fragment: Any?): PreferredSubtitleTrack? {
+        val player = playerOf(fragment) ?: return null
         val sd = try {
             player.javaClass.getMethod("getCurrentPreferredSubtitle").invoke(player)
         } catch (_: Throwable) {
@@ -336,22 +437,31 @@ object PlayerSubtitleBridge {
         }
     }
 
-    private val PREFER_ATTEMPTS_MS = longArrayOf(0L, 120L, 300L, 700L, 1200L, 2000L, 3500L, 6000L, 10000L)
-    private val reloadRequestedUrls = mutableSetOf<String>()
+    private val VERIFY_ATTEMPTS_MS = longArrayOf(1200L, 2500L, 4500L, 7000L, 10000L, 14000L)
+    private val recentReloads = ConcurrentHashMap<String, Long>()
 
     /**
-     * Adds the track to the player's subtitle list and selects it as preferred.
-     * addSubtitles propagates asynchronously through the VM LiveData, so an immediate
-     * setPreferredSubtitles can return NOT_FOUND and the player re-applies its own
-     * default track — hence the delayed retry/verify loop.
+     * Mirrors CloudStream's own GeneratorPlayer.addAndSelectSubtitles flow:
+     *   1. viewModel.addSubtitles(set)            -> appears in the subtitle list
+     *   2. player.setActiveSubtitles(state subs)  -> joins the player's subtitle catalog
+     *   3. player.setPreferredSubtitles(data)     -> stores currentSubtitles, reports reload need
+     *   4. player.saveData() + reloadPlayer(ctx)  -> media pipeline picks the new track
+     *   5. onRenderFirst re-applies currentSubtitles -> track actually shows
+     * The reload happens at most once per URL, then a verify loop (fresh fragment/player
+     * resolution each attempt) confirms the preference on the reloaded player.
      */
     fun addAndPrefer(subFile: SubtitleFile) {
         runOnMain {
             try {
-                reloadRequestedUrls.clear()
-                val fragment = findPlayerFragment()
-                val vm = resolveViewModel(fragment)
+                val scan = scanPlayerFragment(true)
+                val fragment = scan.fragment
                 val player = playerOf(fragment)
+                val vm = resolveViewModel(fragment)
+                logI(
+                    "addAndPrefer '${subFile.lang}': ${scan.diagnostics} -> fragment=" +
+                        "${fragment?.javaClass?.name ?: "null"}, player=${player?.javaClass?.name ?: "null"}, vm=${vm != null}"
+                )
+
                 val subtitleData = createSubtitleData(subFile)
                 if (subtitleData == null) {
                     logW("Cannot build SubtitleData for '${subFile.lang}'; track stays manually selectable.")
@@ -359,90 +469,142 @@ object PlayerSubtitleBridge {
                 }
 
                 if (vm != null) {
-                    invokeMethod(vm, "addSubtitles", setOf(subtitleData))
+                    val added = invokeOne(vm, "addSubtitles", setOf(subtitleData))
+                    logI("addSubtitles '${subFile.lang}': ok=${added.ok} ${added.detail}")
+                } else {
+                    logW("PlayerGeneratorViewModel unresolved; '${subFile.lang}' may not appear in the subtitle list.")
                 }
-                logI("addAndPrefer '${subFile.lang}': added=${vm != null}, url=${subFile.url}")
-                schedulePrefer(player, subFile, subtitleData, 0)
+
+                if (player == null) {
+                    logW("Player unresolved; '${subFile.lang}' added to the list only (select manually).")
+                    return@runOnMain
+                }
+
+                val catalog = buildCatalog(vm, subtitleData)
+                val catalogSet = invokeOne(player, "setActiveSubtitles", catalog)
+                logI("setActiveSubtitles(${catalog.size}): ok=${catalogSet.ok} ${catalogSet.detail}")
+
+                val prefer = invokeOne(player, "setPreferredSubtitles", subtitleData)
+                val status = subtitleStatusOf(player, subtitleData)
+                logI(
+                    "setPreferredSubtitles '${subFile.lang}': ok=${prefer.ok} value=${prefer.value} " +
+                        "status=${status ?: "unknown"} ${prefer.detail}"
+                )
+                if (!prefer.ok) {
+                    val fieldSet = setFieldDeep(player, "currentSubtitles", subtitleData)
+                    logI("fallback currentSubtitles field set=$fieldSet")
+                }
+
+                val needsReload = !(prefer.ok && (prefer.value as? Boolean) == false && status == "IS_ACTIVE")
+                if (!needsReload) {
+                    logI("Track already active in the media pipeline; no reload needed: '${subFile.lang}'")
+                    return@runOnMain
+                }
+
+                val now = System.currentTimeMillis()
+                val last = recentReloads[subFile.url]
+                if (last != null && now - last < 45_000L) {
+                    logI("Skipping reload for '${subFile.lang}' (already reloaded ${(now - last) / 1000}s ago)")
+                    scheduleVerify(subFile, 0)
+                    return@runOnMain
+                }
+
+                val activity = (fragment?.let { invokeNoArg(it, "getActivity").value }) as? Activity
+                    ?: currentActivity()
+                if (activity == null) {
+                    logW("No activity for reloadPlayer; '${subFile.lang}' remains in the list only.")
+                    scheduleVerify(subFile, 0)
+                    return@runOnMain
+                }
+
+                invokeNoArg(player, "saveData")
+                val reload = invokeOne(player, "reloadPlayer", activity)
+                recentReloads[subFile.url] = now
+                logI("reloadPlayer for '${subFile.lang}': ok=${reload.ok} ${reload.detail}")
+                scheduleVerify(subFile, 0)
             } catch (t: Throwable) {
                 logW("addAndPrefer failed for '${subFile.lang}': ${t.message}")
             }
         }
     }
 
-    /**
-     * The player only registers a SubtitleData as active when it was included in the last
-     * loadExo() source set; added tracks stay "REQUIRES_RELOAD" and setPreferredSubtitles
-     * returns true without applying anything. The app's own remedy is saveData() +
-     * reloadPlayer(ctx); onRenderFirst() then re-applies the stored currentSubtitles.
-     */
+    private fun buildCatalog(vm: Any?, subtitleData: Any): Set<Any?> {
+        val catalog = LinkedHashSet<Any?>()
+        try {
+            val state = vm?.let { invokeNoArg(it, "getState").value }
+            val subs = state?.let { invokeNoArg(it, "getSubtitles").value } as? Iterable<*>
+            subs?.forEach { if (it != null) catalog.add(it) }
+        } catch (_: Throwable) {
+        }
+        catalog.add(subtitleData)
+        return catalog
+    }
+
     private fun subtitleStatusOf(player: Any?, subtitleData: Any): String? {
         if (player == null) return null
         return try {
-            val field = player.javaClass.getDeclaredField("subtitleHelper")
-            field.isAccessible = true
-            val helper = field.get(player) ?: return null
-            val method = helper.javaClass.methods.firstOrNull {
+            var cls: Class<*>? = player.javaClass
+            var helper: Any? = null
+            while (cls != null) {
+                try {
+                    val field = cls.getDeclaredField("subtitleHelper")
+                    field.isAccessible = true
+                    helper = field.get(player)
+                    break
+                } catch (_: NoSuchFieldException) {
+                    cls = cls.superclass
+                }
+            }
+            val method = helper?.javaClass?.methods?.firstOrNull {
                 it.name == "subtitleStatus" && it.parameterTypes.size == 1
             } ?: return null
-            (method.invoke(helper, subtitleData) as? Enum<*>)?.name
+            val status = method.invoke(helper, subtitleData) as? Enum<*>
+            status?.name
         } catch (_: Throwable) {
             null
         }
     }
 
-    private fun requestPlayerReload(player: Any?): Boolean {
-        if (player == null) return false
-        return try {
-            player.javaClass.getMethod("saveData").invoke(player)
-            val candidates = player.javaClass.methods.filter { it.name == "reloadPlayer" }
-            val method = candidates.firstOrNull {
-                it.parameterTypes.size == 1 &&
-                    android.content.Context::class.java.isAssignableFrom(it.parameterTypes[0])
-            }
-            if (method != null) {
-                val activity = currentActivity() ?: return false
-                method.invoke(player, activity)
-            } else {
-                val noArg = candidates.firstOrNull { it.parameterTypes.isEmpty() } ?: return false
-                noArg.invoke(player)
-            }
-            true
-        } catch (t: Throwable) {
-            logW("requestPlayerReload failed: ${t.message}")
-            false
-        }
-    }
-
-    private fun schedulePrefer(player: Any?, subFile: SubtitleFile, subtitleData: Any, attempt: Int) {
-        if (attempt >= PREFER_ATTEMPTS_MS.size) {
-            logW("Could not auto-switch to '${subFile.lang}' after ${PREFER_ATTEMPTS_MS.size} attempts; track remains selectable.")
+    private fun scheduleVerify(subFile: SubtitleFile, attempt: Int) {
+        if (attempt >= VERIFY_ATTEMPTS_MS.size) {
+            logW("Auto-select verify ended without confirmation for '${subFile.lang}'; track remains in the subtitle list.")
             return
         }
-        val delayMs = PREFER_ATTEMPTS_MS[attempt]
+        val delayMs = VERIFY_ATTEMPTS_MS[attempt]
         val action = Runnable {
             try {
-                if (currentPreferredTrack()?.url == subFile.url) {
-                    logI("Preferred track verified: '${subFile.lang}' (attempt #${attempt + 1})")
+                val scan = scanPlayerFragment(false)
+                val player = playerOf(scan.fragment)
+                if (player == null) {
+                    logW("verify #${attempt + 1}: player unresolved; retrying")
+                    scheduleVerify(subFile, attempt + 1)
                     return@Runnable
                 }
-                val result = invokeMethod(player, "setPreferredSubtitles", subtitleData) as? Boolean
-                val status = subtitleStatusOf(player, subtitleData)
-                logI("Prefer attempt #${attempt + 1} for '${subFile.lang}': setPreferred=${result ?: "unavailable"}, status=${status ?: "unknown"}")
-                if (currentPreferredTrack()?.url == subFile.url) {
-                    logI("Preferred track verified after attempt #${attempt + 1}: '${subFile.lang}'")
-                } else {
-                    val needsReload = status == "REQUIRES_RELOAD" || (status == null && attempt >= 2)
-                    if (needsReload && reloadRequestedUrls.add(subFile.url)) {
-                        logI("Reloading player to activate '${subFile.lang}'")
-                        if (!requestPlayerReload(player)) {
-                            reloadRequestedUrls.remove(subFile.url)
-                        }
-                    }
-                    schedulePrefer(player, subFile, subtitleData, attempt + 1)
+                val current = currentPreferredTrackOf(scan.fragment)
+                if (current?.url == subFile.url) {
+                    logI("Preferred track verified after reload (#${attempt + 1}): '${subFile.lang}'")
+                    return@Runnable
                 }
+                val subtitleData = createSubtitleData(subFile)
+                if (subtitleData == null) {
+                    logW("verify #${attempt + 1}: SubtitleData build failed")
+                    scheduleVerify(subFile, attempt + 1)
+                    return@Runnable
+                }
+                val prefer = invokeOne(player, "setPreferredSubtitles", subtitleData)
+                val status = subtitleStatusOf(player, subtitleData)
+                logI(
+                    "verify #${attempt + 1} '${subFile.lang}': setPreferred ok=${prefer.ok} value=${prefer.value} " +
+                        "status=${status ?: "unknown"} current=${current?.url?.takeLast(48)}"
+                )
+                if (prefer.ok && (prefer.value as? Boolean) == false && status == "IS_ACTIVE") {
+                    logI("AI track active in media pipeline; override applied: '${subFile.lang}'")
+                    return@Runnable
+                }
+                scheduleVerify(subFile, attempt + 1)
             } catch (t: Throwable) {
-                logW("Prefer attempt #${attempt + 1} failed: ${t.message}")
-                schedulePrefer(player, subFile, subtitleData, attempt + 1)
+                logW("verify #${attempt + 1} failed: ${t.message}")
+                scheduleVerify(subFile, attempt + 1)
             }
         }
         if (delayMs <= 0L) {
