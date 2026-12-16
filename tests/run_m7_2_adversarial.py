@@ -6,21 +6,21 @@ import subprocess
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     os.environ["JAVA_TOOL_OPTIONS"] = "-Dfile.encoding=UTF-8"
-    kbin = os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'kotlinc-2.1.0', 'bin', 'kotlinc.bat')
+    kbin = os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'kotlinc-2.1.0', 'bin', 'kotlinc.bat')
 
     cp_jars = [
-        os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'android.jar'),
-        os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'cloudstream.jar'),
+        os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'android.jar'),
+        os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'cloudstream.jar'),
         os.path.join(root, 'tests', '.build_cache', 'okio.jar'),
         os.path.join(root, 'tests', '.build_cache', 'jackson-core.jar'),
         os.path.join(root, 'tests', '.build_cache', 'jackson-databind.jar'),
         os.path.join(root, 'tests', '.build_cache', 'jackson-module-kotlin.jar'),
-        os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'jackson-annotations.jar'),
-        os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'okhttp.jar'),
-        os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'nicehttp.jar'),
-        os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'kotlinx-coroutines.jar'),
-        os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'kotlinc-2.1.0', 'lib', 'kotlin-stdlib.jar'),
-        os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'kotlinc-2.1.0', 'lib', 'kotlin-reflect.jar'),
+        os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'jackson-annotations.jar'),
+        os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'okhttp.jar'),
+        os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'nicehttp.jar'),
+        os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'kotlinx-coroutines.jar'),
+        os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'kotlinc-2.1.0', 'lib', 'kotlin-stdlib.jar'),
+        os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'kotlinc-2.1.0', 'lib', 'kotlin-reflect.jar'),
         os.path.join(root, 'tests', 'build', 'p3_verify'),
     ]
 

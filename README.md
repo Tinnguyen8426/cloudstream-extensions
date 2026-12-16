@@ -1,87 +1,64 @@
-# CloudStream Subtitle Enrichers Repository 🚀
+# CloudStream Subtitle Suite Enricher 🚀
 
-Kho tiện ích mở rộng (Plugin Repository) chính thức cho [CloudStream](https://github.com/recloudstream/cloudstream), tự động cào và nhúng phụ đề đa ngôn ngữ (Tiếng Việt, Tiếng Anh, Tiếng Nhật...) vào mọi luồng phát phim và anime.
+Một extension duy nhất cho [CloudStream](https://github.com/recloudstream/cloudstream): tự động trích xuất và nhúng phụ đề tiếng Việt (Anime47), tiếng Nhật (Kitsunekko), đa ngôn ngữ (Stremio: Kitsu, Cinemeta, OpenSubtitles v3, SubSense, Custom Addons) và dịch phụ đề tự động bằng AI (Gemini, OpenAI, Claude).
+
+> **Quan trọng khi nâng cấp từ bản cũ:** hãy gỡ cài đặt 4 extension cũ (`AiSubtitleTranslator`, `Anime47SubtitleEnricher`, `KitsunekkoSubtitleEnricher`, `StremioSubtitleEnricher`) trước khi cài `Subtitle Suite Enricher`. Cài chung 4 extension cũ có thể gây xung đột wrapper và làm phụ đề chập chờn.
 
 ---
 
-## 📲 Cài đặt nhanh vào CloudStream (Installation)
+## 📲 Cài đặt nhanh vào CloudStream
 
-### Cách 1: Thêm trực tiếp vào CloudStream (Khuyên dùng)
-1. Mở ứng dụng **CloudStream** trên điện thoại / Android TV.
-2. Vào **Cài đặt (Settings)** $\rightarrow$ **Tiện ích mở rộng (Extensions)**.
-3. Nhấn **Thêm kho lưu trữ (Add Repository)**.
-4. Nhập tên kho lưu trữ: `CloudStream Subtitle Enrichers`
-5. Dán đường link sau vào ô URL:
+1. Mở **CloudStream** → **Cài đặt (Settings)** → **Tiện ích mở rộng (Extensions)**.
+2. Nhấn **Thêm kho lưu trữ (Add Repository)**.
+3. Dán URL:
 ```text
 https://raw.githubusercontent.com/Tinnguyen8426/cloudstream-extensions/builds/repo.json
 ```
-6. Nhấn **Tải xuống (Download)** / **Lưu (Save)**.
-7. Chọn extension bạn muốn cài đặt và nhấn **Cài đặt (Install)**!
+4. Lưu và cài đặt **Subtitle Suite Enricher** (`SubtitleSuiteEnricher.cs3`).
 
 ---
 
-## 🧩 Danh sách các Extension (Included Extensions)
+## 🧩 Tính năng (một extension duy nhất)
 
-### 1. 🌐 Stremio Subtitle Enricher (`StremioSubEnricher.cs3`)
-- **Nguồn phụ đề:** Tự động truy vấn song song hệ sinh thái Stremio bao gồm **Kitsu**, **Cinemeta**, **OpenSubtitles v3** và các Addon Stremio tùy chỉnh.
-- **Tính năng:**
-  - Hỗ trợ đầy đủ cho Anime, Phim điện ảnh (Movies) và Phim bộ (TV Series).
-  - Từ điển 34 mã ngôn ngữ chuẩn ISO 639-1 với cài đặt lọc ngôn ngữ ưu tiên.
-  - Bộ đệm LRU Cache thông minh, giảm tải truy vấn mạng.
-  - Thuật toán fuzzy matching chuẩn hóa Unicode NFC và xử lý CJK.
-
-### 2. 🦊 Kitsunekko Japanese Subtitle Enricher (`KitsunekkoEnricher.cs3`)
-- **Nguồn phụ đề:** Kho phụ đề tiếng Nhật lớn nhất cho Anime từ [kitsunekko.net](https://kitsunekko.net).
-- **Tính năng:**
-  - Hỗ trợ định dạng `.ass`, `.srt` và **giải nén trực tiếp file nén `.zip` dạng streaming** qua `ZipInputStream` (không tốn dung lượng ổ đĩa).
-  - Tự động nhận diện bảng mã tiếng Nhật: **Shift-JIS**, **UTF-8**, **Windows-1252**.
-  - Bảo vệ an toàn chống lỗ hổng ZipSlip.
-  - Thuật toán đối sánh nhận diện mùa (Season), chữ số La Mã và phạt điểm khi sai season.
-
-### 3. 🇻🇳 Anime47 Subtitle Enricher (`Anime47Enricher.cs3`)
-- **Nguồn phụ đề:** Nguồn Anime Vietsub [Anime47](https://anime47.best).
-- **Tính năng:**
-  - Tự động trích xuất phụ đề tiếng Việt (softsub) chuẩn ASS/SRT.
-  - Tương thích hoàn hảo với các nguồn phát P2P như Torrentio, TorraStream, StremioX, AnimePahe...
+- **Anime47:** phụ đề tiếng Việt (softsub ASS/SRT) từ Anime47, hỗ trợ tài khoản VIP.
+- **Kitsunekko:** phụ đề tiếng Nhật, giải nén `.zip` trực tiếp (chống ZipSlip), nhận diện Shift-JIS/UTF-8.
+- **Stremio:** phụ đề đa ngôn ngữ từ Kitsu, Cinemeta, OpenSubtitles v3, SubSense và custom addons.
+- **AI Subtitle Translator:** dịch phụ đề tự động (Gemini/OpenAI/Claude), track tạm thời + track hoàn chỉnh, chế độ dịch thủ công, xuất SRT, cache bền.
+- **Cài đặt hợp nhất:** một dialog hub gồm 4 mục cài đặt cho AI, Anime47, Kitsunekko, Stremio.
 
 ---
 
-## ⚡ Kiến trúc & Khả năng tương thích đồng thời (Multi-Enricher Coexistence)
+## ⚡ Kiến trúc
 
-Cả 3 extension đều tuân thủ kiến trúc **Non-Blocking Decorator Chain**:
 ```text
 ExoPlayer / Trình phát
      │
      ▼
-[KitsunekkoEnrichedMainAPI]   --> Phụ đề tiếng Nhật (kitsunekko.net)
+[SubtitleEnrichedMainAPI]  (một wrapper duy nhất, reconcile idempotent mỗi 3s)
+     ├─► Anime47  (phụ đề Việt)
+     ├─► Kitsunekko (phụ đề Nhật)
+     ├─► Stremio (phụ đề đa ngôn ngữ)
+     └─► AISubtitleInterceptor (dịch AI: track tạm thời 0ms, track hoàn chỉnh sau)
      │
      ▼
-[StremioEnrichedMainAPI]      --> Phụ đề đa ngôn ngữ (Kitsu / Cinemeta / OpenSubtitles)
-     │
-     ▼
-[Anime47Hook.EnrichedMainAPI] --> Phụ đề tiếng Việt (Anime47)
-     │
-     ▼
-[Base Provider (Torrentio, AnimePahe...)] --> Trả link video với 0ms độ trễ
+[Base Provider (Torrentio, AnimePahe...)] → trả link video ngay lập tức
 ```
 
-- **0ms Video Passthrough Latency:** Link phát video được trả về trình phát ngay tức thì, không bị giữ lại bởi tiến trình cào phụ đề.
-- **Giới hạn Timeout 4.5s:** Quá trình tải phụ đề chạy song song ngầm và được giới hạn tối đa 4.5 giây, đảm bảo trải nghiệm xem phim không bao giờ bị nghẽn mạng hay giật lag.
-- **Hoạt động độc lập & Đồng thời:** Cả 3 enricher có thể cài đặt độc lập hoặc kích hoạt cùng lúc, tự động gộp các track phụ đề vào cùng một menu trong trình phát CloudStream.
+- 3 nguồn phụ đề chạy song song, dùng chung ngân sách **4.5 giây**.
+- Link video được chuyển ngay cho trình phát (0ms passthrough), không chờ cào phụ đề.
+- Loại trùng URL phụ đề trước khi phát.
+- Hook idempotent: không bọc nhiều lớp, không nhân đôi source trong danh sách nhà cung cấp; tự bỏ wrapper của extension cũ nếu còn sót.
 
 ---
 
-## 🛠️ Biên dịch từ mã nguồn (Build from Source)
+## 🛠️ Biên dịch từ mã nguồn
 
-Yêu cầu: Python 3.8+ và Java JDK 17+.
+Yêu cầu: Python 3.8+, Java JDK 17+.
 
 ```bash
-# Biên dịch Stremio Subtitle Enricher
-python StremioSubtitleEnricher/build_plugin.py
+# Biên dịch và đóng gói extension duy nhất
+python SubtitleSuiteEnricher/build_plugin.py
 
-# Biên dịch Kitsunekko Japanese Subtitle Enricher
-python KitsunekkoSubtitleEnricher/build_plugin.py
-
-# Tạo metadata và kho lưu trữ cho toàn bộ repo
+# Tạo metadata repo (plugins.json, repo.json, dist/)
 python make_repo.py
 ```

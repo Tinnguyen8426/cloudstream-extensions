@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-Adversarial Packaging & Checksum Parity Audit for CloudStream Extensions.
+Adversarial Packaging & Checksum Parity Audit for the unified SubtitleSuiteEnricher.
+
 Performs byte-level verification of:
 1. DEX 035 header, Adler32, SHA-1, minSdk 21 compliance.
-2. Manifest structure (requiresResources=false, pluginClassName, name).
+2. Manifest structure (requiresResources=false, pluginClassName, name, version).
 3. Zero unauthorized entries in ZIP (no XMLs, no .kt/.java leaks).
-4. Exact SHA-256 and fileSize parity across plugins.json and repo.json.
-5. Presence of all 19 compiled AiSubtitleTranslator classes.
+4. Exact SHA-256 and fileSize parity across dist plugins.json, root plugins.json, repo.json, root dist/.
+5. Presence of unified entrypoint, hook and decorator classes; absence of legacy plugin entrypoints.
 """
 import os
 import sys
@@ -16,7 +17,13 @@ import struct
 import hashlib
 import zipfile
 
-ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from suite_paths import (
+    ROOT_DIR, SUITE_CS3, SUITE_PLUGINS_JSON, SUITE_REPO_JSON,
+    ROOT_CS3, ROOT_PLUGINS_JSON, ROOT_REPO_JSON,
+    PLUGIN_CLASS, PLUGIN_NAME, PLUGIN_VERSION, LEGACY_CS3_NAMES,
+)
+
 
 def compute_sha256(filepath):
     h = hashlib.sha256()
@@ -24,6 +31,7 @@ def compute_sha256(filepath):
         while chunk := f.read(65536):
             h.update(chunk)
     return "sha256-" + h.hexdigest()
+
 
 def parse_dex(dex_bytes):
     assert len(dex_bytes) >= 112, "DEX file too small"
@@ -89,6 +97,7 @@ def parse_dex(dex_bytes):
     }
     return header, strings, types, classes
 
+
 def run_audit():
     print("=" * 80)
     print(" ADVERSARIAL PACKAGING & CHECKSUM PARITY AUDIT")
@@ -96,10 +105,10 @@ def run_audit():
 
     errors = []
 
-    # 1. Audit AiSubtitleTranslator.cs3
-    cs3_path = os.path.join(ROOT_DIR, "AiSubtitleTranslator", "dist", "AiSubtitleTranslator.cs3")
+    # 1. Audit SubtitleSuiteEnricher.cs3
+    cs3_path = SUITE_CS3
     if not os.path.exists(cs3_path):
-        errors.append(f"Missing AiSubtitleTranslator.cs3 at {cs3_path}")
+        errors.append(f"Missing {cs3_path}")
         return errors
 
     print(f"\n[*] Auditing {cs3_path} ({os.path.getsize(cs3_path):,} bytes)...")
@@ -118,10 +127,12 @@ def run_audit():
         try:
             manifest = json.loads(manifest_bytes.decode("utf-8"))
             print(f"  -> Manifest: {manifest}")
-            if manifest.get("name") != "AiSubtitleTranslator":
+            if manifest.get("name") != PLUGIN_NAME:
                 errors.append(f"Manifest name mismatch: {manifest.get('name')}")
-            if manifest.get("pluginClassName") != "com.lagradost.cloudstream3.subtitles.ai.AITranslatorPlugin":
+            if manifest.get("pluginClassName") != PLUGIN_CLASS:
                 errors.append(f"Manifest pluginClassName mismatch: {manifest.get('pluginClassName')}")
+            if manifest.get("version") != PLUGIN_VERSION:
+                errors.append(f"Manifest version mismatch: {manifest.get('version')}")
             if manifest.get("requiresResources") is not False:
                 errors.append(f"Manifest requiresResources must be false: {manifest.get('requiresResources')}")
         except Exception as e:
@@ -148,25 +159,31 @@ def run_audit():
 
         computed_sha1 = hashlib.sha1(dex_bytes[32:]).digest()
         if header["signature"] != computed_sha1:
-            errors.append(f"SHA-1 signature mismatch")
+            errors.append("SHA-1 signature mismatch")
         else:
             print(f"  -> SHA-1 Signature: {computed_sha1.hex()[:16]}... (VALID)")
 
         class_map = {c[0]: c[1] for c in classes}
         print(f"  -> Total Defined Classes: {len(classes)}")
 
-        # Check required classes
         expected_classes = [
-            ("Lcom/lagradost/cloudstream3/subtitles/ai/AITranslatorPlugin;", "Lcom/lagradost/cloudstream3/plugins/Plugin;"),
-            ("Lcom/lagradost/cloudstream3/subtitles/ai/hook/AITranslatorEnrichedMainAPI;", "Lcom/lagradost/cloudstream3/MainAPI;"),
-            ("Lcom/lagradost/cloudstream3/subtitles/ai/hook/AITranslatorHook;", "Ljava/lang/Object;"),
+            ("Lcom/subtitlesuite/SubtitleSuitePlugin;", "Lcom/lagradost/cloudstream3/plugins/Plugin;"),
+            ("Lcom/subtitlesuite/hook/SubtitleEnrichedMainAPI;", "Lcom/lagradost/cloudstream3/MainAPI;"),
+            ("Lcom/subtitlesuite/hook/UnifiedSubtitleHook;", "Ljava/lang/Object;"),
+            ("Lcom/subtitlesuite/hook/AISubtitleInterceptor;", "Ljava/lang/Object;"),
+            ("Lcom/subtitlesuite/hook/MediaInfoStore;", "Ljava/lang/Object;"),
+            ("Lcom/subtitlesuite/source/UnifiedMediaResolver;", "Ljava/lang/Object;"),
+            ("Lcom/subtitlesuite/ui/SuiteSettingsDialog;", "Ljava/lang/Object;"),
             ("Lcom/lagradost/cloudstream3/subtitles/ai/config/TranslatorConfig;", "Ljava/lang/Object;"),
             ("Lcom/lagradost/cloudstream3/subtitles/ai/session/AITranslationSession;", "Ljava/lang/Object;"),
             ("Lcom/lagradost/cloudstream3/subtitles/ai/parser/SubtitleParser;", "Ljava/lang/Object;"),
             ("Lcom/lagradost/cloudstream3/subtitles/ai/parser/SubtitleReconstructor;", "Ljava/lang/Object;"),
             ("Lcom/lagradost/cloudstream3/subtitles/ai/cache/SubtitleCacheManager;", "Ljava/lang/Object;"),
             ("Lcom/lagradost/cloudstream3/subtitles/ai/server/AITranslatorLocalServer;", "Ljava/lang/Object;"),
-            ("Lcom/lagradost/cloudstream3/subtitles/ai/ui/AITranslatorSettingsDialog;", "Ljava/lang/Object;")
+            ("Lcom/lagradost/cloudstream3/subtitles/ai/ui/AITranslatorSettingsDialog;", "Ljava/lang/Object;"),
+            ("Lcom/anime47/enricher/Anime47Provider;", "Lcom/lagradost/cloudstream3/MainAPI;"),
+            ("Lcom/kitsunekko/enricher/KitsunekkoScraper;", "Ljava/lang/Object;"),
+            ("Lcom/stremio/subenricher/StremioSubScraper;", "Ljava/lang/Object;"),
         ]
 
         for cls_desc, sup_desc in expected_classes:
@@ -177,62 +194,81 @@ def run_audit():
             else:
                 print(f"  [OK] Class verified: {cls_desc} -> extends {sup_desc}")
 
-        # Check for zero XML layout inflation calls in UI class
+        for legacy_desc in (
+            "Lcom/stremio/subenricher/StremioSubPlugin;",
+            "Lcom/kitsunekko/enricher/KitsunekkoPlugin;",
+            "Lcom/anime47/enricher/Anime47Plugin;",
+            "Lcom/lagradost/cloudstream3/subtitles/ai/AITranslatorPlugin;",
+        ):
+            if legacy_desc in class_map:
+                errors.append(f"Legacy plugin class leaked into unified DEX: {legacy_desc}")
+
         xml_strings = [s for s in strings if "setContentView" in s or "inflate(" in s]
         print(f"  -> Layout inflation methods found in string pool: {xml_strings}")
-        # Note: Android SDK stubs might mention inflate in type signatures, but let's ensure no layout XML resource names exist:
         layout_res = [s for s in strings if s.startswith("R$layout") or s.startswith("res/layout")]
         if layout_res:
             errors.append(f"XML layout resource references found in DEX: {layout_res}")
         else:
             print("  [OK] Zero XML layout references detected (Pure Programmatic Views confirmed)")
 
-    # 2. Audit Checksum Parity Across All 4 Extensions
-    print("\n[*] Auditing SHA-256 Parity in root plugins.json and repo.json...")
-    root_plugins_path = os.path.join(ROOT_DIR, "plugins.json")
-    with open(root_plugins_path, "r", encoding="utf-8") as f:
-        root_plugins = json.load(f)
+    # 2. Parity across module dist JSONs, root plugins.json, root repo.json, root dist/
+    print("\n[*] Auditing SHA-256 Parity in plugins.json / repo.json / root dist...")
+    disk_size = os.path.getsize(cs3_path)
+    disk_hash = compute_sha256(cs3_path)
 
-    plugins_by_internal = {p["internalName"]: p for p in root_plugins}
-
-    extensions = [
-        ("StremioSubEnricher", os.path.join(ROOT_DIR, "StremioSubtitleEnricher", "dist", "StremioSubEnricher.cs3")),
-        ("KitsunekkoEnricher", os.path.join(ROOT_DIR, "KitsunekkoSubtitleEnricher", "dist", "KitsunekkoEnricher.cs3")),
-        ("Anime47Enricher", os.path.join(ROOT_DIR, "Anime47SubtitleEnricher", "dist", "Anime47Enricher.cs3")),
-        ("AiSubtitleTranslator", os.path.join(ROOT_DIR, "AiSubtitleTranslator", "dist", "AiSubtitleTranslator.cs3"))
-    ]
-
-    for internal_name, pkg_path in extensions:
-        if not os.path.exists(pkg_path):
-            errors.append(f"Missing extension package: {pkg_path}")
+    for label, json_path in (("module dist plugins.json", SUITE_PLUGINS_JSON), ("root plugins.json", ROOT_PLUGINS_JSON)):
+        if not os.path.exists(json_path):
+            errors.append(f"Missing {json_path}")
             continue
-
-        disk_size = os.path.getsize(pkg_path)
-        disk_hash = compute_sha256(pkg_path)
-
-        if internal_name not in plugins_by_internal:
-            errors.append(f"Extension {internal_name} not found in root plugins.json")
+        with open(json_path, "r", encoding="utf-8") as f:
+            plugins = json.load(f)
+        if len(plugins) != 1:
+            errors.append(f"{label}: expected exactly 1 plugin entry, found {len(plugins)}")
             continue
-
-        p_entry = plugins_by_internal[internal_name]
-
-        if p_entry["fileSize"] != disk_size:
-            errors.append(f"fileSize mismatch for {internal_name}: JSON={p_entry['fileSize']}, Disk={disk_size}")
+        p_entry = plugins[0]
+        if p_entry.get("internalName") != PLUGIN_NAME:
+            errors.append(f"{label}: internalName mismatch: {p_entry.get('internalName')}")
+        if p_entry.get("version") != PLUGIN_VERSION:
+            errors.append(f"{label}: version mismatch: {p_entry.get('version')}")
+        if not str(p_entry.get("url", "")).endswith("/builds/" + PLUGIN_NAME + ".cs3"):
+            errors.append(f"{label}: unexpected url: {p_entry.get('url')}")
+        if p_entry.get("fileSize") != disk_size:
+            errors.append(f"{label}: fileSize mismatch: JSON={p_entry.get('fileSize')}, Disk={disk_size}")
         else:
-            print(f"  [OK] {internal_name}: fileSize = {disk_size:,} bytes")
-
-        if p_entry["fileHash"] != disk_hash:
-            errors.append(f"fileHash mismatch for {internal_name}: JSON={p_entry['fileHash']}, Disk={disk_hash}")
+            print(f"  [OK] {label}: fileSize = {disk_size:,} bytes")
+        if p_entry.get("fileHash") != disk_hash:
+            errors.append(f"{label}: fileHash mismatch: JSON={p_entry.get('fileHash')}, Disk={disk_hash}")
         else:
-            print(f"  [OK] {internal_name}: fileHash = {disk_hash}")
+            print(f"  [OK] {label}: fileHash = {disk_hash}")
+        for legacy in LEGACY_CS3_NAMES:
+            if legacy in json.dumps(plugins):
+                errors.append(f"{label}: legacy artifact referenced: {legacy}")
 
-    # Also audit root repo.json
-    root_repo_path = os.path.join(ROOT_DIR, "repo.json")
-    with open(root_repo_path, "r", encoding="utf-8") as f:
-        root_repo = json.load(f)
-    print(f"\n[*] Auditing root repo.json: {root_repo['name']} (manifestVersion={root_repo.get('manifestVersion')})")
-    if not root_repo.get("pluginLists"):
-        errors.append("root repo.json missing pluginLists")
+    if not os.path.exists(ROOT_CS3):
+        errors.append(f"Missing root dist artifact: {ROOT_CS3}")
+    elif open(ROOT_CS3, "rb").read() != open(cs3_path, "rb").read():
+        errors.append("root dist cs3 differs from module dist cs3")
+    else:
+        print(f"  [OK] root dist/{os.path.basename(ROOT_CS3)} synced with module dist")
+
+    leftover = [
+        f for f in os.listdir(os.path.join(ROOT_DIR, "dist"))
+        if f.endswith(".cs3") and f in LEGACY_CS3_NAMES
+    ] if os.path.isdir(os.path.join(ROOT_DIR, "dist")) else []
+    if leftover:
+        errors.append(f"Legacy cs3 still present in root dist/: {leftover}")
+
+    for label, repo_path in (("module dist repo.json", SUITE_REPO_JSON), ("root repo.json", ROOT_REPO_JSON)):
+        if not os.path.exists(repo_path):
+            errors.append(f"Missing {repo_path}")
+            continue
+        with open(repo_path, "r", encoding="utf-8") as f:
+            repo = json.load(f)
+        print(f"[*] Auditing {label}: {repo.get('name')} (manifestVersion={repo.get('manifestVersion')})")
+        if not repo.get("pluginLists"):
+            errors.append(f"{label} missing pluginLists")
+        if not any(pl.endswith("/plugins.json") for pl in repo.get("pluginLists", [])):
+            errors.append(f"{label} pluginLists missing plugins.json")
 
     print("\n" + "=" * 80)
     if errors:
@@ -244,6 +280,7 @@ def run_audit():
         print("[+] ALL PACKAGING BOUNDARY & CHECKSUM PARITY CHECKS PASSED PERFECTLY!")
         print("=" * 80)
         return True
+
 
 if __name__ == "__main__":
     success = run_audit()

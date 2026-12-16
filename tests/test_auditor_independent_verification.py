@@ -158,7 +158,7 @@ class AuditorIndependentVerificationTest(unittest.TestCase):
         # Check that no Phase 2 components exist in AiSubtitleTranslator
         ai_src_dir = os.path.join(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "AiSubtitleTranslator", "AiTranslator", "src", "main", "kotlin"
+            "SubtitleSuiteEnricher", "src", "main", "kotlin"
         )
         all_kt_files = []
         for root, _, files in os.walk(ai_src_dir):

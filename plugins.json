@@ -1,83 +1,15 @@
 [
     {
-        "url": "https://raw.githubusercontent.com/Tinnguyen8426/cloudstream-extensions/builds/StremioSubEnricher.cs3",
+        "url": "https://raw.githubusercontent.com/Tinnguyen8426/cloudstream-extensions/builds/SubtitleSuiteEnricher.cs3",
         "status": 1,
-        "version": 6,
-        "name": "Stremio Subtitle Enricher",
-        "internalName": "StremioSubEnricher",
+        "version": 1,
+        "name": "Subtitle Suite Enricher",
+        "internalName": "SubtitleSuiteEnricher",
         "authors": [
-            "Stremio Subtitle Enricher"
+            "Subtitle Suite"
         ],
-        "description": "Tự động trích xuất và nhúng phụ đề đa ngôn ngữ từ Kitsu, OpenSubtitles v3, SubSense (SubDL/AnimeTosho/YIFY/…) và Cinemeta vào CloudStream",
-        "fileSize": 76732,
-        "repositoryUrl": "https://github.com/Tinnguyen8426/cloudstream-extensions",
-        "language": "en",
-        "tvTypes": [
-            "Anime",
-            "AnimeMovie",
-            "OVA",
-            "Movie",
-            "TvSeries"
-        ],
-        "iconUrl": "https://stremio.com/favicon.ico",
-        "apiVersion": 1,
-        "fileHash": "sha256-24fce862ca222a1d0b6ff2b08ab904168125ea5dd56f6ff0aab72d3a89e302ad"
-    },
-    {
-        "url": "https://raw.githubusercontent.com/Tinnguyen8426/cloudstream-extensions/builds/KitsunekkoEnricher.cs3",
-        "status": 1,
-        "version": 5,
-        "name": "Kitsunekko Japanese Subtitle Enricher",
-        "internalName": "KitsunekkoEnricher",
-        "authors": [
-            "Kitsunekko Japanese Subtitle Enricher"
-        ],
-        "description": "Tự động trích xuất và nhúng phụ đề tiếng Nhật (.ass, .srt, .zip) từ Kitsunekko vào CloudStream",
-        "fileSize": 82314,
-        "repositoryUrl": "https://github.com/Tinnguyen8426/cloudstream-extensions",
-        "language": "ja",
-        "tvTypes": [
-            "Anime",
-            "AnimeMovie",
-            "OVA"
-        ],
-        "iconUrl": "https://kitsunekko.net/favicon.ico",
-        "apiVersion": 1,
-        "fileHash": "sha256-ced0f806245e30ffd58ca3603dd02c92c3d0718fb3ec0a91611544ea3e47bd6d"
-    },
-    {
-        "url": "https://raw.githubusercontent.com/Tinnguyen8426/cloudstream-extensions/builds/Anime47Enricher.cs3",
-        "status": 1,
-        "version": 7,
-        "name": "Anime47 Subtitle Enricher",
-        "internalName": "Anime47Enricher",
-        "authors": [
-            "Anime47 Enricher"
-        ],
-        "description": "Tự động trích xuất và nhúng phụ đề Tiếng Việt (softsub) từ Anime47 vào CloudStream (tương thích hoàn hảo với Torrentio, TorraStream, StremioX, AnimePahe...)",
-        "fileSize": 63144,
-        "repositoryUrl": "https://github.com/Tinnguyen8426/cloudstream-extensions",
-        "language": "vi",
-        "tvTypes": [
-            "Anime",
-            "AnimeMovie",
-            "OVA"
-        ],
-        "iconUrl": "https://anime47.best/favicon.ico",
-        "apiVersion": 1,
-        "fileHash": "sha256-26b915a6489a0f7d67950c40ee01244df07a49d79c96c01de935e4858d2e0a38"
-    },
-    {
-        "url": "https://raw.githubusercontent.com/Tinnguyen8426/cloudstream-extensions/builds/AiSubtitleTranslator.cs3",
-        "status": 1,
-        "version": 18,
-        "name": "AI Subtitle Translator",
-        "internalName": "AiSubtitleTranslator",
-        "authors": [
-            "AI Subtitle Translator"
-        ],
-        "description": "Dịch phụ đề phim tự động bằng AI (Gemini, OpenAI, Claude) trực tiếp trên CloudStream với độ trễ 0ms và hỗ trợ xử lý ngữ cảnh đa ngôn ngữ",
-        "fileSize": 266991,
+        "description": "Bộ phụ đề tổng hợp cho CloudStream: tự động trích xuất và nhúng phụ đề tiếng Việt (Anime47), tiếng Nhật (Kitsunekko), đa ngôn ngữ (Stremio: Kitsu, OpenSubtitles v3, SubSense, Cinemeta, Custom Addons) và dịch phụ đề tự động bằng AI (Gemini, OpenAI, Claude).",
+        "fileSize": 444230,
         "repositoryUrl": "https://github.com/Tinnguyen8426/cloudstream-extensions",
         "language": "vi",
         "tvTypes": [
@@ -91,6 +23,6 @@
         ],
         "iconUrl": "https://translate.google.com/favicon.ico",
         "apiVersion": 1,
-        "fileHash": "sha256-7be1adffef97ff99cb7bd6538ac3c5d57a761bc100828c2d38b8a488da851d0d"
+        "fileHash": "sha256-4c5b8168cfb6c86f2a1130996f347a9ed062242d106ef9f8ebba037a85d94229"
     }
 ]

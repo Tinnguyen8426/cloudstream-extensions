@@ -5,28 +5,28 @@ import subprocess
 
 def run():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    kbin = os.path.join(root, "StremioSubtitleEnricher", ".build_cache", "kotlinc-2.1.0", "bin", "kotlinc.bat")
+    kbin = os.path.join(root, "SubtitleSuiteEnricher", ".build_cache", "kotlinc-2.1.0", "bin", "kotlinc.bat")
     
     cp_jars = [
-        os.path.join(root, "StremioSubtitleEnricher", ".build_cache", "cloudstream.jar"),
-        os.path.join(root, "StremioSubtitleEnricher", ".build_cache", "android.jar"),
+        os.path.join(root, "SubtitleSuiteEnricher", ".build_cache", "cloudstream.jar"),
+        os.path.join(root, "SubtitleSuiteEnricher", ".build_cache", "android.jar"),
         os.path.join(root, "tests", ".build_cache", "jackson-core.jar"),
         os.path.join(root, "tests", ".build_cache", "jackson-databind.jar"),
         os.path.join(root, "tests", ".build_cache", "jackson-module-kotlin.jar"),
-        os.path.join(root, "StremioSubtitleEnricher", ".build_cache", "jackson-annotations.jar"),
+        os.path.join(root, "SubtitleSuiteEnricher", ".build_cache", "jackson-annotations.jar"),
         os.path.join(root, "tests", ".build_cache", "okio.jar"),
-        os.path.join(root, "StremioSubtitleEnricher", ".build_cache", "okhttp.jar"),
-        os.path.join(root, "StremioSubtitleEnricher", ".build_cache", "kotlinc-2.1.0", "lib", "kotlin-stdlib.jar"),
-        os.path.join(root, "StremioSubtitleEnricher", ".build_cache", "kotlinc-2.1.0", "lib", "kotlin-reflect.jar"),
+        os.path.join(root, "SubtitleSuiteEnricher", ".build_cache", "okhttp.jar"),
+        os.path.join(root, "SubtitleSuiteEnricher", ".build_cache", "kotlinc-2.1.0", "lib", "kotlin-stdlib.jar"),
+        os.path.join(root, "SubtitleSuiteEnricher", ".build_cache", "kotlinc-2.1.0", "lib", "kotlin-reflect.jar"),
     ]
     cp_str = ";".join(cp_jars)
     out_dir = os.path.join(root, "tests", "build", "m6_challenger2_server")
     os.makedirs(out_dir, exist_ok=True)
     
     src_files = [
-        os.path.join(root, "AiSubtitleTranslator", "AiTranslator", "src", "main", "kotlin", "com", "lagradost", "cloudstream3", "subtitles", "ai", "models", "SubtitleModels.kt"),
-        os.path.join(root, "AiSubtitleTranslator", "AiTranslator", "src", "main", "kotlin", "com", "lagradost", "cloudstream3", "subtitles", "ai", "cache", "SubtitleCacheManager.kt"),
-        os.path.join(root, "AiSubtitleTranslator", "AiTranslator", "src", "main", "kotlin", "com", "lagradost", "cloudstream3", "subtitles", "ai", "server", "AITranslatorLocalServer.kt"),
+        os.path.join(root, "SubtitleSuiteEnricher", "src", "main", "kotlin", "com", "lagradost", "cloudstream3", "subtitles", "ai", "models", "SubtitleModels.kt"),
+        os.path.join(root, "SubtitleSuiteEnricher", "src", "main", "kotlin", "com", "lagradost", "cloudstream3", "subtitles", "ai", "cache", "SubtitleCacheManager.kt"),
+        os.path.join(root, "SubtitleSuiteEnricher", "src", "main", "kotlin", "com", "lagradost", "cloudstream3", "subtitles", "ai", "server", "AITranslatorLocalServer.kt"),
         os.path.join(root, "tests", "src", "Phase2ServerAdversarialChallengerTest.kt"),
     ]
     src_str = " ".join(f'"{f}"' for f in src_files)

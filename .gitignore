@@ -18,3 +18,9 @@
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local E2E artifacts
+.e2e_shots/
+ui.xml
+.ui.xml
+logcat_*.txt

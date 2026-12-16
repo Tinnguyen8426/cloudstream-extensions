@@ -13,11 +13,11 @@ TEST_DIR = os.path.join(ROOT_DIR, "tests")
 BUILD_CACHE = os.path.join(TEST_DIR, ".build_cache")
 TEST_CLASSES_DIR = os.path.join(BUILD_CACHE, "challenger2_classes")
 
-KITSUNEKKO_DIR = os.path.join(ROOT_DIR, "KitsunekkoSubtitleEnricher")
+KITSUNEKKO_DIR = os.path.join(ROOT_DIR, "SubtitleSuiteEnricher")
 KITSUNEKKO_CACHE = os.path.join(KITSUNEKKO_DIR, ".build_cache")
 KITSUNEKKO_CLASSES = os.path.join(KITSUNEKKO_CACHE, "classes")
 
-STREMIO_DIR = os.path.join(ROOT_DIR, "StremioSubtitleEnricher")
+STREMIO_DIR = os.path.join(ROOT_DIR, "SubtitleSuiteEnricher")
 STREMIO_CACHE = os.path.join(STREMIO_DIR, ".build_cache")
 
 is_windows = (os.name == "nt")

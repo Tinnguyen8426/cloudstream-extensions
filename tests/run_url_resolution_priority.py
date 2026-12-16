@@ -14,9 +14,9 @@ BUILD_CACHE = os.path.join(TEST_DIR, ".build_cache")
 TEST_CLASSES_DIR = os.path.join(BUILD_CACHE, "test_classes")
 ANIME47_CLASSES_DIR = os.path.join(BUILD_CACHE, "anime47_classes")
 
-STREMIO_DIR = os.path.join(ROOT_DIR, "StremioSubtitleEnricher")
-KITSUNEKKO_DIR = os.path.join(ROOT_DIR, "KitsunekkoSubtitleEnricher")
-AI_TRANSLATOR_DIR = os.path.join(ROOT_DIR, "AiSubtitleTranslator")
+STREMIO_DIR = os.path.join(ROOT_DIR, "SubtitleSuiteEnricher")
+KITSUNEKKO_DIR = os.path.join(ROOT_DIR, "SubtitleSuiteEnricher")
+AI_TRANSLATOR_DIR = os.path.join(ROOT_DIR, "SubtitleSuiteEnricher")
 
 STREMIO_CACHE = os.path.join(STREMIO_DIR, ".build_cache")
 KITSUNEKKO_CACHE = os.path.join(KITSUNEKKO_DIR, ".build_cache")
@@ -74,7 +74,7 @@ def main():
     kitsunekko_classes = os.path.join(KITSUNEKKO_CACHE, "classes")
     ai_translator_classes = os.path.join(AI_TRANSLATOR_CACHE, "classes")
 
-    anime47_src_dir = os.path.join(ROOT_DIR, "Anime47SubtitleEnricher", "Anime47Enricher", "src", "main", "kotlin")
+    anime47_src_dir = os.path.join(ROOT_DIR, "SubtitleSuiteEnricher", "src", "main", "kotlin")
     anime47_files = []
     for root, _, files in os.walk(anime47_src_dir):
         for f in files:

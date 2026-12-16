@@ -1,0 +1,159 @@
+package com.subtitlesuite
+
+import android.content.Context
+import android.util.Log
+import com.anime47.enricher.Anime47Auth
+import com.anime47.enricher.Anime47Provider
+import com.anime47.enricher.Anime47Scraper
+import com.kitsunekko.enricher.KitsunekkoLocalServer
+import com.kitsunekko.enricher.KitsunekkoScraper
+import com.lagradost.cloudstream3.plugins.CloudstreamPlugin
+import com.lagradost.cloudstream3.plugins.Plugin
+import com.lagradost.cloudstream3.subtitles.ai.config.TranslatorConfig
+import com.lagradost.cloudstream3.subtitles.ai.hook.MediaContextManager
+import com.lagradost.cloudstream3.subtitles.ai.server.AITranslatorLocalServer
+import com.lagradost.cloudstream3.subtitles.ai.ui.ManualTranslationButton
+import com.lagradost.cloudstream3.subtitles.ai.ui.TranslationProgressHUD
+import com.stremio.subenricher.StremioConfig
+import com.stremio.subenricher.StremioSubScraper
+import com.subtitlesuite.hook.AISubtitleInterceptor
+import com.subtitlesuite.hook.MediaInfoStore
+import com.subtitlesuite.hook.UnifiedSubtitleHook
+import com.subtitlesuite.ui.SuiteSettingsDialog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * Single CloudStream extension entrypoint bundling Stremio, Kitsunekko, Anime47 and AI translation.
+ */
+@CloudstreamPlugin
+class SubtitleSuitePlugin : Plugin() {
+    companion object {
+        private const val TAG = "SubtitleSuitePlugin"
+        private const val MANUAL_BUTTON_POLL_INTERVAL_MS = 1000L
+        private const val MANUAL_BUTTON_FAST_POLL_INTERVAL_MS = 250L
+    }
+
+    private val pluginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var manualButtonJob: Job? = null
+
+    override fun load(context: Context) {
+        logI("Initializing Subtitle Suite Plugin...")
+        val appCtx = try { context.applicationContext ?: context } catch (_: Throwable) { context }
+
+        try {
+            TranslatorConfig.appContext = appCtx
+            TranslatorConfig.init(appCtx)
+        } catch (t: Throwable) {
+            logW("Failed initializing TranslatorConfig: ${t.message}")
+        }
+
+        try { StremioConfig.init(appCtx) } catch (t: Throwable) {
+            logW("Failed initializing StremioConfig: ${t.message}")
+        }
+
+        try { Anime47Auth.initFromPreferences(appCtx) } catch (t: Throwable) {
+            logW("Failed initializing Anime47Auth: ${t.message}")
+        }
+
+        try { KitsunekkoScraper.init(appCtx) } catch (t: Throwable) {
+            logW("Failed initializing KitsunekkoScraper: ${t.message}")
+        }
+
+        try {
+            val aiPort = AITranslatorLocalServer.start(appCtx)
+            logI("AITranslatorLocalServer active on port: $aiPort")
+        } catch (t: Throwable) {
+            logW("Failed starting AITranslatorLocalServer: ${t.message}")
+        }
+
+        try {
+            val kitsuPort = KitsunekkoLocalServer.start(appCtx)
+            logI("KitsunekkoLocalServer active on port: $kitsuPort")
+        } catch (t: Throwable) {
+            logW("Failed starting KitsunekkoLocalServer: ${t.message}")
+        }
+
+        try {
+            registerMainAPI(Anime47Provider())
+        } catch (t: Throwable) {
+            logW("Failed registering Anime47Provider: ${t.message}")
+        }
+
+        openSettings = { activityContext ->
+            SuiteSettingsDialog.show(activityContext)
+        }
+
+        try {
+            UnifiedSubtitleHook.attach(appCtx)
+        } catch (t: Throwable) {
+            logW("Failed attaching UnifiedSubtitleHook: ${t.message}")
+        }
+
+        manualButtonJob = pluginScope.launch {
+            while (isActive) {
+                try {
+                    ManualTranslationButton.sync()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    logW("Manual button sync error: ${e.message}")
+                }
+                val interval = try {
+                    if (ManualTranslationButton.isFastPollNeeded()) MANUAL_BUTTON_FAST_POLL_INTERVAL_MS
+                    else MANUAL_BUTTON_POLL_INTERVAL_MS
+                } catch (_: Throwable) {
+                    MANUAL_BUTTON_POLL_INTERVAL_MS
+                }
+                delay(interval)
+            }
+        }
+
+        logI("Subtitle Suite Plugin loaded (stremioMode=${StremioConfig.langMode}, addons=${StremioConfig.getCustomAddonsList().size}, subsense=${StremioSubScraper.isSubSenseEnabled})")
+    }
+
+    override fun beforeUnload() {
+        logI("Unloading Subtitle Suite Plugin...")
+
+        manualButtonJob?.cancel()
+        manualButtonJob = null
+        try { ManualTranslationButton.detach() } catch (_: Throwable) {}
+        try { TranslationProgressHUD.dismiss() } catch (_: Throwable) {}
+        try { AISubtitleInterceptor.cancelActiveSession() } catch (_: Throwable) {}
+        try { pluginScope.cancel() } catch (_: Throwable) {}
+
+        try { UnifiedSubtitleHook.detach() } catch (t: Throwable) {
+            logW("Failed detaching UnifiedSubtitleHook: ${t.message}")
+        }
+
+        try { AITranslatorLocalServer.stop() } catch (t: Throwable) {
+            logW("Failed stopping AITranslatorLocalServer: ${t.message}")
+        }
+        try { KitsunekkoLocalServer.stop() } catch (t: Throwable) {
+            logW("Failed stopping KitsunekkoLocalServer: ${t.message}")
+        }
+
+        try { StremioSubScraper.clearCaches() } catch (_: Throwable) {}
+        try { Anime47Scraper.clearCaches() } catch (_: Throwable) {}
+        try { KitsunekkoScraper.clearMemoryCache() } catch (_: Throwable) {}
+        try { MediaInfoStore.clear() } catch (_: Throwable) {}
+        try { MediaContextManager.clear() } catch (_: Throwable) {}
+
+        logI("Subtitle Suite Plugin unloaded")
+    }
+
+    private fun logI(msg: String) {
+        try { Log.i(TAG, msg) } catch (_: Throwable) { println("[$TAG] [INFO] $msg") }
+    }
+
+    private fun logW(msg: String) {
+        try { Log.w(TAG, msg) } catch (_: Throwable) { System.err.println("[$TAG] [WARN] $msg") }
+    }
+}

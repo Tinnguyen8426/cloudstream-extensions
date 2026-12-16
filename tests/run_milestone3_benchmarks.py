@@ -15,31 +15,31 @@ def main():
     os.environ["JAVA_TOOL_OPTIONS"] = "-Dfile.encoding=UTF-8"
 
     # Select kotlinc binary
-    kbin_bat = os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'kotlinc-2.1.0', 'bin', 'kotlinc.bat')
-    kbin_sh = os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'kotlinc-2.1.0', 'bin', 'kotlinc')
+    kbin_bat = os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'kotlinc-2.1.0', 'bin', 'kotlinc.bat')
+    kbin_sh = os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'kotlinc-2.1.0', 'bin', 'kotlinc')
     kbin = kbin_bat if os.name == 'nt' or os.path.exists(kbin_bat) else kbin_sh
 
     cp_jars = [
-        os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'android.jar'),
-        os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'cloudstream.jar'),
+        os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'android.jar'),
+        os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'cloudstream.jar'),
         os.path.join(root, 'tests', '.build_cache', 'okio.jar'),
         os.path.join(root, 'tests', '.build_cache', 'jackson-core.jar'),
         os.path.join(root, 'tests', '.build_cache', 'jackson-databind.jar'),
         os.path.join(root, 'tests', '.build_cache', 'jackson-module-kotlin.jar'),
-        os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'jackson-annotations.jar'),
-        os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'okhttp.jar'),
-        os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'nicehttp.jar'),
-        os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'kotlinx-coroutines.jar'),
-        os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'kotlinx-serialization-core.jar'),
-        os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'kotlinx-serialization-json.jar'),
-        os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'kotlinc-2.1.0', 'lib', 'kotlin-stdlib.jar'),
-        os.path.join(root, 'StremioSubtitleEnricher', '.build_cache', 'kotlinc-2.1.0', 'lib', 'kotlin-reflect.jar'),
+        os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'jackson-annotations.jar'),
+        os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'okhttp.jar'),
+        os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'nicehttp.jar'),
+        os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'kotlinx-coroutines.jar'),
+        os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'kotlinx-serialization-core.jar'),
+        os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'kotlinx-serialization-json.jar'),
+        os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'kotlinc-2.1.0', 'lib', 'kotlin-stdlib.jar'),
+        os.path.join(root, 'SubtitleSuiteEnricher', '.build_cache', 'kotlinc-2.1.0', 'lib', 'kotlin-reflect.jar'),
     ]
 
     out_dir = os.path.join(root, 'tests', 'build', 'm3_benchmark_verify')
     os.makedirs(out_dir, exist_ok=True)
 
-    ai_src_dir = os.path.join(root, 'AiSubtitleTranslator', 'AiTranslator', 'src', 'main', 'kotlin')
+    ai_src_dir = os.path.join(root, 'SubtitleSuiteEnricher', 'src', 'main', 'kotlin')
     src_files = []
     for r, _, fs in os.walk(ai_src_dir):
         for f in fs:
