@@ -139,6 +139,17 @@ object LowRamPolicy {
     fun sourceTimeoutMs(scrapeBudgetMs: Long): Long = scrapeBudgetMs.coerceAtLeast(0L)
 
     /**
+     * What the deferred-emission drain may do when it finally runs on the main
+     * thread: deliver ("drain"), wait out an extended boot guard ("repost"), or
+     * discard because the media changed under it ("drop").
+     */
+    fun drainAction(bootGuardActive: Boolean, capturedGeneration: Long, currentGeneration: Long): String {
+        if (capturedGeneration != currentGeneration) return "drop"
+        if (bootGuardActive) return "repost"
+        return "drain"
+    }
+
+    /**
      * Whether the manual-translation-button poller may run a tick. Strong devices
      * keep the old always-on cadence; lite devices wait until the player has
      * finished booting and is actually active, so no fragment scan / view touch

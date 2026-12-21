@@ -9,7 +9,7 @@
             "Subtitle Suite"
         ],
         "description": "Bộ phụ đề tổng hợp cho CloudStream: tự động trích xuất và nhúng phụ đề tiếng Việt (Anime47), tiếng Nhật (Kitsunekko), đa ngôn ngữ (Stremio: Kitsu, OpenSubtitles v3, SubSense, Cinemeta, Custom Addons) và dịch phụ đề tự động bằng AI (Gemini, OpenAI, Claude).",
-        "fileSize": 473523,
+        "fileSize": 475529,
         "repositoryUrl": "https://github.com/Tinnguyen8426/cloudstream-extensions",
         "language": "vi",
         "tvTypes": [
@@ -23,6 +23,6 @@
         ],
         "iconUrl": "https://translate.google.com/favicon.ico",
         "apiVersion": 1,
-        "fileHash": "sha256-8af1cee5e71e2d65a2858025b93547a3528cb2a0c1e09b06b530e618baef44cf"
+        "fileHash": "sha256-407782dc44f94cece0d52c4f776c1ecb8b50d973147530f1411df2475875b54a"
     }
 ]

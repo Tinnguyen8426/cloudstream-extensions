@@ -7,7 +7,7 @@
         "internalName": "SubtitleSuiteEnricher",
         "authors": ["Subtitle Suite"],
         "description": "Bản test nhánh feat/handoff-crash-followup: chẩn đoán crash trên TV, hoãn phụ đề tới khi player sẵn sàng, giới hạn tài nguyên cho máy yếu.",
-        "fileSize": 473523,
-        "fileHash": "sha256-8af1cee5e71e2d65a2858025b93547a3528cb2a0c1e09b06b530e618baef44cf"
+        "fileSize": 475529,
+        "fileHash": "sha256-407782dc44f94cece0d52c4f776c1ecb8b50d973147530f1411df2475875b54a"
     }
 ]

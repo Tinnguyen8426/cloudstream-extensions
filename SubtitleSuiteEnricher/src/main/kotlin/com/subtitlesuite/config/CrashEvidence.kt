@@ -20,10 +20,10 @@ object CrashEvidence {
 
     /** First line kept, blanks dropped, at most [maxLines] lines. */
     fun summarize(text: String?, maxLines: Int = 12): List<String> {
-        if (text.isNullOrBlank()) return emptyList()
+        if (text.isNullOrBlank() || maxLines <= 0) return emptyList()
         val lines = text.lineSequence().map { it.trimEnd() }.filter { it.isNotBlank() }.toList()
         if (lines.isEmpty()) return emptyList()
-        return listOf(lines.first()) + lines.drop(1).take((maxLines - 1).coerceAtLeast(0))
+        return listOf(lines.first()) + lines.drop(1).take(maxLines - 1)
     }
 
     /**

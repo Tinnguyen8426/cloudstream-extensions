@@ -118,7 +118,7 @@ class SubtitleSuitePlugin : Plugin() {
                     val profile = com.subtitlesuite.config.LowRamPolicy
                         .profileFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
                     val ui = try {
-                        PlayerSubtitleBridge.readPlayerUiStateCached()
+                        PlayerSubtitleBridge.readPlayerUiStateCooperative()
                     } catch (_: Throwable) {
                         PlayerSubtitleBridge.PlayerUiState(false, true)
                     }
@@ -159,15 +159,20 @@ class SubtitleSuitePlugin : Plugin() {
             try {
                 while (isActive) {
                     delay(3000L)
+                    // Only watch while a boot window is open or a reload is pending;
+                    // otherwise there is nothing to detect and the scan would run forever.
+                    val guardActive = PlayerSubtitleBridge.bootGuardActive()
+                    val reloadPending = PlayerSubtitleBridge.reloadRequestedSinceBoot()
+                    if (!guardActive && !reloadPending) return@launch
                     val active = try {
-                        PlayerSubtitleBridge.readPlayerUiStateCached().active
+                        PlayerSubtitleBridge.readPlayerUiStateCooperative().active
                     } catch (_: Throwable) {
                         false
                     }
                     val verdict = com.subtitlesuite.config.LowRamPolicy.watchdogVerdict(
-                        bootGuardActive = PlayerSubtitleBridge.bootGuardActive(),
+                        bootGuardActive = guardActive,
                         playerActive = active,
-                        reloadRequested = PlayerSubtitleBridge.reloadRequestedSinceBoot()
+                        reloadRequested = reloadPending
                     )
                     if (verdict == "wait" || verdict == "idle") continue
                     com.subtitlesuite.config.SuiteDiagnostics.mark(verdict)

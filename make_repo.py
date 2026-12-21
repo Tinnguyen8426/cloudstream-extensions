@@ -30,13 +30,16 @@ file_size = os.path.getsize(CS3_PATH)
 file_hash = compute_sha256(CS3_PATH)
 
 # Single source of truth for the version: the manifest packaged in the artifact.
-plugin_version = 1
+plugin_version = None
 try:
     import zipfile
     with zipfile.ZipFile(CS3_PATH) as _zf:
         plugin_version = int(json.loads(_zf.read("manifest.json").decode("utf-8"))["version"])
 except Exception:
-    pass
+    plugin_version = None
+if plugin_version is None:
+    # Loud, not silent: a wrong version makes CloudStream never offer the update.
+    raise SystemExit("Cannot read version from the packaged manifest.json; rebuild with build_plugin.py.")
 
 plugins = [
     {

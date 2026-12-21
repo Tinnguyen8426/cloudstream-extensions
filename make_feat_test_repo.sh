@@ -10,6 +10,10 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
 
 BRANCH="${1:-$(git branch --show-current)}"
+if [ -z "$BRANCH" ]; then
+    echo "[!] Detached HEAD: pass the branch name explicitly, e.g. bash make_feat_test_repo.sh feat/my-branch" >&2
+    exit 1
+fi
 REPO_SLUG="Tinnguyen8426/cloudstream-extensions"
 RAW_BASE="https://raw.githubusercontent.com/${REPO_SLUG}/${BRANCH}/feat-test"
 

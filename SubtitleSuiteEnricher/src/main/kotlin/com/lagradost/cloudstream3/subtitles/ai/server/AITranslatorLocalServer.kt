@@ -363,13 +363,17 @@ object AITranslatorLocalServer {
             }
 
             // 6. Emit HTTP 200 OK with streaming headers
+            val maxServeBytes = com.subtitlesuite.config.LowRamPolicy
+                .profileFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
+                .maxSubtitleBytes * 2
+            if (fileToServe.length() > maxServeBytes) {
+                // Refuse instead of serving a truncated (corrupt) subtitle.
+                logE(TAG, "Refusing to serve ${fileToServe.name}: ${fileToServe.length()} bytes > $maxServeBytes cap")
+                sendErrorResponse(outputStream, 500, "File Too Large")
+                return
+            }
             val fileBytes = try {
-                com.subtitlesuite.util.BoundedReads.readAtMost(
-                    fileToServe,
-                    com.subtitlesuite.config.LowRamPolicy
-                        .profileFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
-                        .maxSubtitleBytes * 2
-                )
+                com.subtitlesuite.util.BoundedReads.readAtMost(fileToServe, maxServeBytes)
             } catch (_: Throwable) {
                 null
             }

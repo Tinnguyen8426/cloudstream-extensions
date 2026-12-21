@@ -183,6 +183,12 @@ private fun testUiStateCacheTtl() {
     check("after ttl reloads", cache.get(load) == "state-2" && loads == 2, "loads=$loads")
     cache.invalidate()
     check("invalidate forces reload", cache.get(load) == "state-3" && loads == 3, "loads=$loads")
+
+    check("getIfFresh never loads", cache.getIfFresh() == "state-3" && loads == 3, "loads=$loads")
+    clock[0] = 3000
+    check("getIfFresh is null when stale", cache.getIfFresh() == null)
+    cache.put("external")
+    check("put seeds the cache", cache.get(load) == "external" && loads == 3, "loads=$loads")
 }
 
 private fun testPruneSessions() {
@@ -206,6 +212,26 @@ private fun testSharedMapperIsSingleton() {
     check("mapper identity stable", AiJson.mapper === AiJson.mapper)
 }
 
+private fun testTrackQueueBound() {
+    println("\n>>> testTrackQueueBound")
+    val q = com.subtitlesuite.util.BoundedTrackQueue(max = 3)
+    check("empty drain", q.drain().isEmpty())
+    q.offer(com.lagradost.cloudstream3.SubtitleFile("a", "1"))
+    q.offer(com.lagradost.cloudstream3.SubtitleFile("b", "2"))
+    q.offer(com.lagradost.cloudstream3.SubtitleFile("c", "3"))
+    check("drop oldest on overflow", q.offer(com.lagradost.cloudstream3.SubtitleFile("d", "4")))
+    val drained = q.drain()
+    check("keeps newest", drained.map { it.lang } == listOf("b", "c", "d"), drained.map { it.lang }.toString())
+    check("drain clears", q.drain().isEmpty())
+}
+
+private fun testDrainAction() {
+    println("\n>>> testDrainAction")
+    check("drains after boot", com.subtitlesuite.config.LowRamPolicy.drainAction(bootGuardActive = false, capturedGeneration = 3, currentGeneration = 3) == "drain")
+    check("reposts while guard active", com.subtitlesuite.config.LowRamPolicy.drainAction(bootGuardActive = true, capturedGeneration = 3, currentGeneration = 3) == "repost")
+    check("drops on new media", com.subtitlesuite.config.LowRamPolicy.drainAction(bootGuardActive = false, capturedGeneration = 3, currentGeneration = 4) == "drop")
+}
+
 private fun testDecodeStageOrder() {
     println("\n>>> testDecodeStageOrder")
     val stages = com.subtitlesuite.config.LowRamPolicy.decodeStageOrder()
@@ -213,6 +239,14 @@ private fun testDecodeStageOrder() {
     check("reload last", stages.last() == "player:reload")
     check("prefer phases before reload", stages.indexOf("prefer:start") < stages.indexOf("prefer:reload"))
     check("handoff done before gate", stages.indexOf("handoff:done") < stages.indexOf("gate:open"))
+    // Every documented stage must actually be emitted by production code,
+    // so a renamed or removed mark fails here instead of silently vanishing.
+    val srcRoot = java.io.File("SubtitleSuiteEnricher/src/main/kotlin")
+    val allSrc = srcRoot.walkTopDown().filter { it.isFile && it.name.endsWith(".kt") }
+        .joinToString("\n") { it.readText() }
+    for (stage in stages) {
+        check("stage emitted: $stage", allSrc.contains("\"$stage"))
+    }
 }
 
 private fun testFolderCacheSize() {
@@ -260,6 +294,7 @@ private fun testCrashEvidenceSummary() {
     check("keeps stack frames", sum.size >= 3, sum.toString())
     check("drops blanks", sum.none { it.isBlank() })
     check("respects cap", com.subtitlesuite.config.CrashEvidence.summarize((1..50).joinToString("\n") { "line$it" }, maxLines = 5).size == 5)
+    check("zero cap is empty", com.subtitlesuite.config.CrashEvidence.summarize("a\nb", maxLines = 0).isEmpty())
     check("null is empty", com.subtitlesuite.config.CrashEvidence.summarize(null).isEmpty())
     check("error file path", com.subtitlesuite.config.CrashEvidence.errorFile(java.io.File("/tmp/base")).path.endsWith("last_error"))
 }
@@ -337,6 +372,8 @@ fun main() {
         testShouldPollManualButton()
         testSourceTimeout()
         testFolderCacheSize()
+        testTrackQueueBound()
+        testDrainAction()
     } catch (t: Throwable) {
         failures.add("UNCAUGHT: ${t.javaClass.name}: ${t.message}")
         failed++

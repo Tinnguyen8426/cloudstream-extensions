@@ -415,9 +415,39 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
      * action of the whole handoff window.
      */
     private fun gatedSubtitleCallback(raw: (SubtitleFile) -> Unit): (SubtitleFile) -> Unit {
-        val queue = java.util.ArrayDeque<SubtitleFile>()
-        val queueLock = Any()
+        val queue = com.subtitlesuite.util.BoundedTrackQueue(MAX_DEFERRED_TRACKS)
         val drainScheduled = AtomicBoolean(false)
+        val generationAtSchedule = java.util.concurrent.atomic.AtomicLong(PlayerSubtitleBridge.currentGeneration())
+
+        lateinit var scheduleDrain: () -> Unit
+        scheduleDrain = {
+            if (drainScheduled.compareAndSet(false, true)) {
+                val delayMs = PlayerSubtitleBridge.bootGuardRemainingMs() + 700L
+                try {
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        drainScheduled.set(false)
+                        val action = com.subtitlesuite.config.LowRamPolicy.drainAction(
+                            bootGuardActive = PlayerSubtitleBridge.bootGuardActive(),
+                            capturedGeneration = generationAtSchedule.get(),
+                            currentGeneration = PlayerSubtitleBridge.currentGeneration()
+                        )
+                        when (action) {
+                            "repost" -> scheduleDrain()
+                            "drop" -> queue.drain() // discard: belongs to a finished video
+                            else -> {
+                                val drained = queue.drain()
+                                for (track in drained) {
+                                    try { raw(track) } catch (_: Throwable) {}
+                                }
+                            }
+                        }
+                    }, delayMs.coerceAtLeast(700L))
+                } catch (_: Throwable) {
+                    drainScheduled.set(false)
+                }
+            }
+        }
+
         return { sf ->
             val defer = com.subtitlesuite.config.LowRamPolicy.shouldDeferEmission(
                 bootGuardActive = PlayerSubtitleBridge.bootGuardActive(),
@@ -426,31 +456,9 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
             if (!defer) {
                 raw(sf)
             } else {
-                synchronized(queueLock) {
-                    if (queue.size >= MAX_DEFERRED_TRACKS) queue.removeFirst()
-                    queue.addLast(sf)
-                }
-                if (drainScheduled.compareAndSet(false, true)) {
-                    val delayMs = (PlayerSubtitleBridge.bootGuardRemainingMs() + 700L).coerceAtLeast(700L)
-                    try {
-                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                            drainScheduled.set(false)
-                            val drained = synchronized(queueLock) {
-                                val copy = queue.toList()
-                                queue.clear()
-                                copy
-                            }
-                            if (drained.isNotEmpty()) {
-                                com.subtitlesuite.config.SuiteDiagnostics.mark("emit:drained n=${drained.size}")
-                            }
-                            for (track in drained) {
-                                try { raw(track) } catch (_: Throwable) {}
-                            }
-                        }, delayMs)
-                    } catch (_: Throwable) {
-                        drainScheduled.set(false)
-                    }
-                }
+                queue.offer(sf)
+                generationAtSchedule.set(PlayerSubtitleBridge.currentGeneration())
+                scheduleDrain()
             }
         }
     }

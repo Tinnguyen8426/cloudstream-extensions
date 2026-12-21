@@ -284,9 +284,32 @@ object PlayerSubtitleBridge {
     }
 
     private val uiStateCache = com.subtitlesuite.util.TtlValue<PlayerUiState>(ttlMs = 1000L)
+    @Volatile private var lastUiState: PlayerUiState = PlayerUiState(false, true)
 
     /** Poller-friendly variant: the full fragment scan runs at most once per second. */
     fun readPlayerUiStateCached(): PlayerUiState = uiStateCache.get { readPlayerUiState() }
+
+    /**
+     * Thread-safe snapshot for the poller and watchdog.
+     *
+     * The fragment/view walk must never run on a background thread (it touches
+     * FragmentManager and View internals), so when the cached value is stale the
+     * scan is posted to the main looper and the previous snapshot is returned
+     * immediately. Callers only need a recent-enough answer, never a blocking one.
+     */
+    fun readPlayerUiStateCooperative(): PlayerUiState {
+        uiStateCache.getIfFresh()?.let { return it }
+        try {
+            Handler(Looper.getMainLooper()).post {
+                try {
+                    val state = readPlayerUiState()
+                    lastUiState = state
+                    uiStateCache.put(state)
+                } catch (_: Throwable) {}
+            }
+        } catch (_: Throwable) {}
+        return lastUiState
+    }
 
     private fun isUiVisible(fragment: Any): Boolean {
         var methodSignal: Boolean? = null
@@ -460,6 +483,9 @@ object PlayerSubtitleBridge {
         reloadRequested = false
         return mediaGeneration.incrementAndGet()
     }
+
+    /** Current media generation; a deferred action captured an older one is discarded. */
+    fun currentGeneration(): Long = mediaGeneration.get()
 
     /** True once a reload happened after the last new-media mark. */
     fun reloadRequestedSinceBoot(): Boolean = reloadRequested

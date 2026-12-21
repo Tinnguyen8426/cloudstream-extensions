@@ -36,6 +36,9 @@ def _read_plugin_version() -> int:
             return int(match.group(1))
     except Exception:
         pass
+    # Loud, not silent: a wrong version makes CloudStream never offer the update.
+    import warnings
+    warnings.warn("Could not read PLUGIN_VERSION from manifest.json or build_plugin.py; defaulting to 1")
     return 1
 
 
