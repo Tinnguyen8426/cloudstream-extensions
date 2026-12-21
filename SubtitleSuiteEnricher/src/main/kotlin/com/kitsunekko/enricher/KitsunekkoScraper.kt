@@ -86,13 +86,20 @@ object KitsunekkoScraper {
     @Volatile private var memoryRootFolders: List<KitsunekkoFolder>? = null
     @Volatile private var memoryRootTimestamp: Long = 0L
 
-    // In-memory folder HTML cache (LRU 16 folders) to avoid redundant requests during episode switching
-    private class FolderLruCache(val max: Int = 16) : LinkedHashMap<String, List<KitsunekkoSubtitle>>(max + 1, 0.75f, true) {
+    // In-memory folder HTML cache (LRU 16 folders on strong devices, 6 in lite
+    // mode) to avoid redundant requests during episode switching
+    private class FolderLruCache(var max: Int = 16) : LinkedHashMap<String, List<KitsunekkoSubtitle>>(max + 1, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<KitsunekkoSubtitle>>?): Boolean = size > max
     }
-    private val folderSubtitlesCache = Collections.synchronizedMap(FolderLruCache(16))
+    private val folderCacheBacking = FolderLruCache(16)
+    private val folderSubtitlesCache = Collections.synchronizedMap(folderCacheBacking)
 
     fun init(context: Context) {
+        try {
+            folderCacheBacking.max = com.subtitlesuite.config.LowRamPolicy.kitsunekkoFolderCacheSize(
+                com.subtitlesuite.config.SuiteConfig.liteModeEnabled
+            )
+        } catch (_: Throwable) {}
         // Pre-warm disk cache check
         val file = getRootCacheFile(context)
         if (file.exists() && file.length() > 0L && memoryRootFolders == null) {

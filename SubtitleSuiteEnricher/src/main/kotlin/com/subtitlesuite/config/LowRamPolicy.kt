@@ -127,6 +127,9 @@ object LowRamPolicy {
         return isLowRamDevice || memoryClassMb <= 192 || maxHeapMb <= 192L
     }
 
+    /** Kitsunekko keeps scraped folder HTML in RAM; lite devices keep fewer pages. */
+    fun kitsunekkoFolderCacheSize(liteMode: Boolean): Int = if (liteMode) 6 else 16
+
     /**
      * Hard timeout for one subtitle source. Each source may use at most the
      * whole scrape budget; the outer join in loadLinks still caps the total, so a

@@ -71,7 +71,10 @@ object CharacterProfileManager {
         val file = File(cacheDir, "$key.json")
         if (file.exists()) {
             return try {
-                val json = file.readText(Charsets.UTF_8)
+                val json = com.subtitlesuite.util.BoundedReads
+                    .readAtMost(file, 2 * 1024 * 1024)
+                    ?.toString(Charsets.UTF_8)
+                    ?: return null
                 val profile = mapper.readValue(json, TwoTierCharacterRegistry::class.java)
                 coreMemoryCache[key] = profile
                 profile

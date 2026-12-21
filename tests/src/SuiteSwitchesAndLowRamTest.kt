@@ -215,6 +215,12 @@ private fun testDecodeStageOrder() {
     check("handoff done before gate", stages.indexOf("handoff:done") < stages.indexOf("gate:open"))
 }
 
+private fun testFolderCacheSize() {
+    println("\n>>> testFolderCacheSize")
+    check("strong 16", com.subtitlesuite.config.LowRamPolicy.kitsunekkoFolderCacheSize(false) == 16)
+    check("lite 6", com.subtitlesuite.config.LowRamPolicy.kitsunekkoFolderCacheSize(true) == 6)
+}
+
 private fun testSourceTimeout() {
     println("\n>>> testSourceTimeout")
     check("strong = budget", com.subtitlesuite.config.LowRamPolicy.sourceTimeoutMs(4500L) == 4500L)
@@ -330,6 +336,7 @@ fun main() {
         testShouldDeferEmission()
         testShouldPollManualButton()
         testSourceTimeout()
+        testFolderCacheSize()
     } catch (t: Throwable) {
         failures.add("UNCAUGHT: ${t.javaClass.name}: ${t.message}")
         failed++

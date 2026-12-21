@@ -363,7 +363,20 @@ object AITranslatorLocalServer {
             }
 
             // 6. Emit HTTP 200 OK with streaming headers
-            val fileBytes = fileToServe.readBytes()
+            val fileBytes = try {
+                com.subtitlesuite.util.BoundedReads.readAtMost(
+                    fileToServe,
+                    com.subtitlesuite.config.LowRamPolicy
+                        .profileFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
+                        .maxSubtitleBytes * 2
+                )
+            } catch (_: Throwable) {
+                null
+            }
+            if (fileBytes == null) {
+                sendErrorResponse(outputStream, 500, "Read Failed")
+                return
+            }
             val headers = "HTTP/1.1 200 OK\r\n" +
                     "Content-Type: text/plain; charset=utf-8\r\n" +
                     "Content-Length: ${fileBytes.size}\r\n" +
