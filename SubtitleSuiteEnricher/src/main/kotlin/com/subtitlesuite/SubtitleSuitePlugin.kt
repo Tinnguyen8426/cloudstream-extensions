@@ -13,6 +13,7 @@ import com.lagradost.cloudstream3.subtitles.ai.config.TranslatorConfig
 import com.lagradost.cloudstream3.subtitles.ai.hook.MediaContextManager
 import com.lagradost.cloudstream3.subtitles.ai.server.AITranslatorLocalServer
 import com.lagradost.cloudstream3.subtitles.ai.ui.ManualTranslationButton
+import com.lagradost.cloudstream3.subtitles.ai.ui.PlayerSubtitleBridge
 import com.lagradost.cloudstream3.subtitles.ai.ui.TranslationProgressHUD
 import com.stremio.subenricher.StremioConfig
 import com.stremio.subenricher.StremioSubScraper
@@ -109,6 +110,8 @@ class SubtitleSuitePlugin : Plugin() {
             }
         }
 
+        startBootWatchdog(appCtx)
+
         if (TranslatorConfig.isEnabled) {
             manualButtonJob = pluginScope.launch {
                 while (isActive) {
@@ -133,6 +136,30 @@ class SubtitleSuitePlugin : Plugin() {
         }
 
         logI("Subtitle Suite Plugin loaded (stremioMode=${StremioConfig.langMode}, addons=${StremioConfig.getCustomAddonsList().size}, subsense=${StremioSubScraper.isSubSenseEnabled})")
+    }
+
+    private fun startBootWatchdog(ctx: Context) {
+        pluginScope.launch {
+            try {
+                while (isActive) {
+                    delay(3000L)
+                    val active = try {
+                        PlayerSubtitleBridge.readPlayerUiStateCached().active
+                    } catch (_: Throwable) {
+                        false
+                    }
+                    val verdict = com.subtitlesuite.config.LowRamPolicy.watchdogVerdict(
+                        bootGuardActive = PlayerSubtitleBridge.bootGuardActive(),
+                        playerActive = active,
+                        reloadRequested = PlayerSubtitleBridge.reloadRequestedSinceBoot()
+                    )
+                    if (verdict == "wait" || verdict == "idle") continue
+                    com.subtitlesuite.config.SuiteDiagnostics.mark(verdict)
+                    PlayerSubtitleBridge.clearReloadRequested()
+                    return@launch
+                }
+            } catch (_: Throwable) {}
+        }
     }
 
     override fun beforeUnload() {

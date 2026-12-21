@@ -453,9 +453,20 @@ object PlayerSubtitleBridge {
 
     @Volatile private var bootGuardUntilMs: Long = 0L
     private val mediaGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+    @Volatile private var reloadRequested: Boolean = false
 
     /** Call whenever a new video/session starts; invalidates deferred reloads. */
-    fun markNewMediaGeneration(): Long = mediaGeneration.incrementAndGet()
+    fun markNewMediaGeneration(): Long {
+        reloadRequested = false
+        return mediaGeneration.incrementAndGet()
+    }
+
+    /** True once a reload happened after the last new-media mark. */
+    fun reloadRequestedSinceBoot(): Boolean = reloadRequested
+
+    fun clearReloadRequested() {
+        reloadRequested = false
+    }
 
     /**
      * Marks the player boot window: no reload may happen until it elapses.
@@ -571,6 +582,7 @@ object PlayerSubtitleBridge {
                 com.subtitlesuite.config.SuiteDiagnostics.mark("prefer:reload")
                 val reload = invokeOne(player, "reloadPlayer", activity)
                 recentReloads[subFile.url] = now
+                reloadRequested = true
                 com.subtitlesuite.config.SuiteDiagnostics.mark("player:reload '${subFile.lang}'")
                 logI("reloadPlayer for '${subFile.lang}': ok=${reload.ok} ${reload.detail}")
                 scheduleVerify(subFile, 0)

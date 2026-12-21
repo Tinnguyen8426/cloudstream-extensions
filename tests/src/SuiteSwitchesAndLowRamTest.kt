@@ -215,6 +215,15 @@ private fun testDecodeStageOrder() {
     check("handoff done before gate", stages.indexOf("handoff:done") < stages.indexOf("gate:open"))
 }
 
+private fun testWatchdogVerdict() {
+    println("\n>>> testWatchdogVerdict")
+    check("waits during boot", com.subtitlesuite.config.LowRamPolicy.watchdogVerdict(bootGuardActive = true, playerActive = false, reloadRequested = true) == "wait")
+    check("alive when player up", com.subtitlesuite.config.LowRamPolicy.watchdogVerdict(bootGuardActive = false, playerActive = true, reloadRequested = true) == "player:alive")
+    check("silent when reload but no player", com.subtitlesuite.config.LowRamPolicy.watchdogVerdict(bootGuardActive = false, playerActive = false, reloadRequested = true) == "player:silent")
+    check("idle without reload", com.subtitlesuite.config.LowRamPolicy.watchdogVerdict(bootGuardActive = false, playerActive = false, reloadRequested = false) == "idle")
+    check("alive even without reload", com.subtitlesuite.config.LowRamPolicy.watchdogVerdict(bootGuardActive = false, playerActive = true, reloadRequested = false) == "player:alive")
+}
+
 private fun testCrashEvidenceSummary() {
     println("\n>>> testCrashEvidenceSummary")
     val trace = "java.lang.OutOfMemoryError: Failed to allocate\n    at com.x.Player.decode(Player.kt:10)\n\n    at com.y.Z.run(Z.kt:3)"
@@ -295,6 +304,7 @@ fun main() {
         testRingTrim()
         testCrashEvidenceSummary()
         testDecodeStageOrder()
+        testWatchdogVerdict()
     } catch (t: Throwable) {
         failures.add("UNCAUGHT: ${t.javaClass.name}: ${t.message}")
         failed++

@@ -128,6 +128,19 @@ object LowRamPolicy {
     }
 
     /**
+     * Post-boot watchdog verdict. "wait" means the boot guard has not elapsed
+     * yet; "player:alive"/"player:silent" are recorded once and end the watch,
+     * telling a crash log whether the player itself stayed dead or the whole
+     * process did.
+     */
+    fun watchdogVerdict(bootGuardActive: Boolean, playerActive: Boolean, reloadRequested: Boolean): String {
+        if (bootGuardActive) return "wait"
+        if (playerActive) return "player:alive"
+        if (reloadRequested) return "player:silent"
+        return "idle"
+    }
+
+    /**
      * Ordered diagnostic stages between loadLinks handoff and the actual player
      * reload. The breadcrumb trail records each stage as it happens, so a crash
      * inside a stage is visible as "last stage = the one before it".
