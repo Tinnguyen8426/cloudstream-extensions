@@ -206,6 +206,18 @@ private fun testSharedMapperIsSingleton() {
     check("mapper identity stable", AiJson.mapper === AiJson.mapper)
 }
 
+private fun testCrashEvidenceSummary() {
+    println("\n>>> testCrashEvidenceSummary")
+    val trace = "java.lang.OutOfMemoryError: Failed to allocate\n    at com.x.Player.decode(Player.kt:10)\n\n    at com.y.Z.run(Z.kt:3)"
+    val sum = com.subtitlesuite.config.CrashEvidence.summarize(trace)
+    check("keeps first line", sum.first().contains("OutOfMemoryError"), sum.first())
+    check("keeps stack frames", sum.size >= 3, sum.toString())
+    check("drops blanks", sum.none { it.isBlank() })
+    check("respects cap", com.subtitlesuite.config.CrashEvidence.summarize((1..50).joinToString("\n") { "line$it" }, maxLines = 5).size == 5)
+    check("null is empty", com.subtitlesuite.config.CrashEvidence.summarize(null).isEmpty())
+    check("error file path", com.subtitlesuite.config.CrashEvidence.errorFile(java.io.File("/tmp/base")).path.endsWith("last_error"))
+}
+
 private fun testRingTrim() {
     println("\n>>> testRingTrim")
     val lines = (1..50).map { "line-$it" }
@@ -272,6 +284,7 @@ fun main() {
         testPruneSessions()
         testSharedMapperIsSingleton()
         testRingTrim()
+        testCrashEvidenceSummary()
     } catch (t: Throwable) {
         failures.add("UNCAUGHT: ${t.javaClass.name}: ${t.message}")
         failed++

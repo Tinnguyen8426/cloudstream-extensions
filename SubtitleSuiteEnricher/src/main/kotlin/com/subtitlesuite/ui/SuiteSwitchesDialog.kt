@@ -82,10 +82,23 @@ object SuiteSwitchesDialog {
             setOnClickListener {
                 try {
                     val lines = com.subtitlesuite.config.SuiteDiagnostics.read()
-                    val body = if (lines.isEmpty()) {
+                    val breadcrumbs = if (lines.isEmpty()) {
                         "Chưa có dữ liệu. Bật \"Ghi chẩn đoán\", tái hiện lỗi, rồi mở lại mục này."
                     } else {
                         lines.joinToString("\n")
+                    }
+                    val inMemory = com.subtitlesuite.config.CrashEvidence.readInMemory()
+                    val onDiskRaw = com.subtitlesuite.config.CrashEvidence.readFromDisk(context)
+                    val onDisk = if (onDiskRaw != null && onDiskRaw != inMemory) {
+                        com.subtitlesuite.config.CrashEvidence.summarize(onDiskRaw).joinToString("\n")
+                    } else null
+                    val body = buildString {
+                        append("=== Mốc chẩn đoán ===\n").append(breadcrumbs)
+                        append("\n\n=== Crash gần nhất (bộ nhớ) ===\n")
+                        append(com.subtitlesuite.config.CrashEvidence.summarize(inMemory).joinToString("\n").ifBlank { "không có" })
+                        if (onDisk != null) {
+                            append("\n\n=== Crash gần nhất (file) ===\n").append(onDisk)
+                        }
                     }
                     AlertDialog.Builder(context)
                         .setTitle("Chẩn đoán gần nhất")
