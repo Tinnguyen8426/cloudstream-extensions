@@ -493,6 +493,7 @@ object PlayerSubtitleBridge {
      */
     fun addAndPrefer(subFile: SubtitleFile) {
         runOnMain {
+            com.subtitlesuite.config.SuiteDiagnostics.mark("prefer:start")
             try {
                 val scan = scanPlayerFragment(true)
                 val fragment = scan.fragment
@@ -515,6 +516,7 @@ object PlayerSubtitleBridge {
                 } else {
                     logW("PlayerGeneratorViewModel unresolved; '${subFile.lang}' may not appear in the subtitle list.")
                 }
+                com.subtitlesuite.config.SuiteDiagnostics.mark("prefer:add")
 
                 if (player == null) {
                     logW("Player unresolved; '${subFile.lang}' added to the list only (select manually).")
@@ -566,6 +568,7 @@ object PlayerSubtitleBridge {
                 }
 
                 invokeNoArg(player, "saveData")
+                com.subtitlesuite.config.SuiteDiagnostics.mark("prefer:reload")
                 val reload = invokeOne(player, "reloadPlayer", activity)
                 recentReloads[subFile.url] = now
                 com.subtitlesuite.config.SuiteDiagnostics.mark("player:reload '${subFile.lang}'")

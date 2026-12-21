@@ -395,6 +395,7 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
                     .playerBootGuardMs
             )
         } catch (_: Throwable) {}
+        com.subtitlesuite.config.SuiteDiagnostics.mark("handoff:done")
 
         baseResult
     }

@@ -206,6 +206,15 @@ private fun testSharedMapperIsSingleton() {
     check("mapper identity stable", AiJson.mapper === AiJson.mapper)
 }
 
+private fun testDecodeStageOrder() {
+    println("\n>>> testDecodeStageOrder")
+    val stages = com.subtitlesuite.config.LowRamPolicy.decodeStageOrder()
+    check("handoff first", stages.first() == "handoff")
+    check("reload last", stages.last() == "player:reload")
+    check("prefer phases before reload", stages.indexOf("prefer:start") < stages.indexOf("prefer:reload"))
+    check("handoff done before gate", stages.indexOf("handoff:done") < stages.indexOf("gate:open"))
+}
+
 private fun testCrashEvidenceSummary() {
     println("\n>>> testCrashEvidenceSummary")
     val trace = "java.lang.OutOfMemoryError: Failed to allocate\n    at com.x.Player.decode(Player.kt:10)\n\n    at com.y.Z.run(Z.kt:3)"
@@ -285,6 +294,7 @@ fun main() {
         testSharedMapperIsSingleton()
         testRingTrim()
         testCrashEvidenceSummary()
+        testDecodeStageOrder()
     } catch (t: Throwable) {
         failures.add("UNCAUGHT: ${t.javaClass.name}: ${t.message}")
         failed++

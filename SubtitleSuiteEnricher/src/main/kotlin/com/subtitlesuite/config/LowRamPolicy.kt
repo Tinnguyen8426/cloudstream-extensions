@@ -126,4 +126,20 @@ object LowRamPolicy {
     fun shouldSuggestLiteMode(isLowRamDevice: Boolean, memoryClassMb: Int, maxHeapMb: Long): Boolean {
         return isLowRamDevice || memoryClassMb <= 192 || maxHeapMb <= 192L
     }
+
+    /**
+     * Ordered diagnostic stages between loadLinks handoff and the actual player
+     * reload. The breadcrumb trail records each stage as it happens, so a crash
+     * inside a stage is visible as "last stage = the one before it".
+     */
+    fun decodeStageOrder(): List<String> = listOf(
+        "handoff",
+        "handoff:done",
+        "gate:open",
+        "emit:track",
+        "prefer:start",
+        "prefer:add",
+        "prefer:reload",
+        "player:reload"
+    )
 }

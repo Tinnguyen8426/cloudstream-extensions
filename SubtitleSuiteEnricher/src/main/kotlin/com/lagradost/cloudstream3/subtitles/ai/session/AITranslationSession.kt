@@ -396,6 +396,7 @@ class AITranslationSession(
         if (gate.isCompleted) return
         val d = delayMs.coerceAtLeast(0L)
         if (d == 0L) {
+            com.subtitlesuite.config.SuiteDiagnostics.mark("gate:open")
             gate.complete(Unit)
             launchCastResolution()
             return
@@ -404,6 +405,7 @@ class AITranslationSession(
             try {
                 delay(d)
             } finally {
+                com.subtitlesuite.config.SuiteDiagnostics.mark("gate:open")
                 gate.complete(Unit)
                 launchCastResolution()
             }
@@ -2086,6 +2088,7 @@ class AITranslationSession(
         if (isCancelled) return
         val key = "$label|$url"
         if (emittedUrls.add(key)) {
+            com.subtitlesuite.config.SuiteDiagnostics.mark("emit:track")
             try {
                 ownTrackPaths.add(trackPath(url))
                 playerSubtitleCallback(SubtitleFile(lang = label, url = url))
