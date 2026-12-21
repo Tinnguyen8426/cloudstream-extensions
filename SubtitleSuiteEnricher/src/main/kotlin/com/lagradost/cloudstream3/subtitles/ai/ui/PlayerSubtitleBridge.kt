@@ -564,6 +564,7 @@ object PlayerSubtitleBridge {
                 invokeNoArg(player, "saveData")
                 val reload = invokeOne(player, "reloadPlayer", activity)
                 recentReloads[subFile.url] = now
+                com.subtitlesuite.config.SuiteDiagnostics.mark("player:reload '${subFile.lang}'")
                 logI("reloadPlayer for '${subFile.lang}': ok=${reload.ok} ${reload.detail}")
                 scheduleVerify(subFile, 0)
             } catch (t: Throwable) {

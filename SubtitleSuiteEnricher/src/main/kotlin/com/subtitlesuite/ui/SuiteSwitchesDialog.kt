@@ -73,6 +73,30 @@ object SuiteSwitchesDialog {
 
         val scroll = ScrollView(context).apply { addView(layout) }
 
+        val diagnostics = TextView(context).apply {
+            text = "Xem chẩn đoán (mốc cuối trước khi văng)"
+            textSize = 13f
+            setPadding(pad, (12 * density).toInt(), pad, (12 * density).toInt())
+            setTextColor(0xFF1565C0.toInt())
+            isClickable = true
+            setOnClickListener {
+                try {
+                    val lines = com.subtitlesuite.config.SuiteDiagnostics.read()
+                    val body = if (lines.isEmpty()) {
+                        "Chưa có dữ liệu. Bật \"Ghi chẩn đoán\", tái hiện lỗi, rồi mở lại mục này."
+                    } else {
+                        lines.joinToString("\n")
+                    }
+                    AlertDialog.Builder(context)
+                        .setTitle("Chẩn đoán gần nhất")
+                        .setMessage(body)
+                        .setPositiveButton("Đóng", null)
+                        .show()
+                } catch (_: Throwable) {}
+            }
+        }
+        layout.addView(diagnostics)
+
         AlertDialog.Builder(context)
             .setTitle("Công tắc & chế độ nhẹ")
             .setView(scroll)

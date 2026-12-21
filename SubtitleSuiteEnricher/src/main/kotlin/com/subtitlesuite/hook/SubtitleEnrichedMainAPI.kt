@@ -181,6 +181,7 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
     ): Boolean = withContext(Dispatchers.IO) {
         val startNanos = System.nanoTime()
         val providerName = baseApi.name
+        com.subtitlesuite.config.SuiteDiagnostics.mark("loadLinks:start $providerName")
         val emittedUrls = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
         val ai = if (TranslatorConfig.isEnabled) {
@@ -296,6 +297,7 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
         }
 
         resolveInitialDescriptor()?.let { startSourcesFor(it) }
+        com.subtitlesuite.config.SuiteDiagnostics.mark("sources:start")
 
         val wrappedVideoCallback: (ExtractorLink) -> Unit = { link ->
             try {
@@ -366,6 +368,7 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
             if (job.isActive) try { job.cancel() } catch (_: Throwable) {}
         }
         try { sourceScope.cancel() } catch (_: Throwable) {}
+        com.subtitlesuite.config.SuiteDiagnostics.mark("sources:done elapsed=${(System.nanoTime() - startNanos) / 1_000_000}ms")
 
         if (ai != null) {
             try { ai.endLoadLinksWindow() } catch (_: Throwable) {}
@@ -378,6 +381,7 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
         }
 
         // The player is about to be created: no reloads until it has booted.
+        com.subtitlesuite.config.SuiteDiagnostics.mark("handoff")
         try {
             PlayerSubtitleBridge.markPlayerBootWindow(
                 com.subtitlesuite.config.LowRamPolicy

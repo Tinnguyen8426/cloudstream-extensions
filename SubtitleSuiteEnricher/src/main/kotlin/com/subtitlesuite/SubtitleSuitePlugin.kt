@@ -56,6 +56,8 @@ class SubtitleSuitePlugin : Plugin() {
         try { com.subtitlesuite.config.SuiteConfig.init(appCtx) } catch (t: Throwable) {
             logW("Failed initializing SuiteConfig: ${t.message}")
         }
+        try { com.subtitlesuite.config.SuiteDiagnostics.init(appCtx) } catch (_: Throwable) {}
+        com.subtitlesuite.config.SuiteDiagnostics.mark("plugin:load")
 
         try { StremioConfig.init(appCtx) } catch (t: Throwable) {
             logW("Failed initializing StremioConfig: ${t.message}")

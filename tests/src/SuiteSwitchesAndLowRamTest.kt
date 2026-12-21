@@ -2,6 +2,7 @@ package tests.suite
 
 import com.subtitlesuite.config.LowRamPolicy
 import com.subtitlesuite.config.SuiteConfig
+import com.subtitlesuite.config.SuiteDiagnostics
 import com.subtitlesuite.util.BoundedReads
 import com.subtitlesuite.util.AiJson
 import com.subtitlesuite.util.OomGuarded
@@ -195,6 +196,17 @@ private fun testSharedMapperIsSingleton() {
     check("mapper identity stable", AiJson.mapper === AiJson.mapper)
 }
 
+private fun testRingTrim() {
+    println("\n>>> testRingTrim")
+    val lines = (1..50).map { "line-$it" }
+    val trimmed = SuiteDiagnostics.trimLines(lines, max = 40)
+    check("keeps max lines", trimmed.size == 40, trimmed.size.toString())
+    check("keeps newest", trimmed.last() == "line-50", trimmed.last())
+    check("drops oldest", trimmed.first() == "line-11", trimmed.first())
+    check("short input untouched", SuiteDiagnostics.trimLines(listOf("a", "b"), max = 40) == listOf("a", "b"))
+    check("empty stays empty", SuiteDiagnostics.trimLines(emptyList(), max = 40).isEmpty())
+}
+
 fun main() {
     println("=== Suite Switches & Low-RAM Tests ===")
     try {
@@ -211,6 +223,7 @@ fun main() {
         testUiStateCacheTtl()
         testPruneSessions()
         testSharedMapperIsSingleton()
+        testRingTrim()
     } catch (t: Throwable) {
         failures.add("UNCAUGHT: ${t.javaClass.name}: ${t.message}")
         failed++
