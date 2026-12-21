@@ -1,0 +1,83 @@
+package tests.suite
+
+import com.subtitlesuite.config.LowRamPolicy
+
+private var passed = 0
+private var failed = 0
+private val failures = mutableListOf<String>()
+
+private fun check(name: String, cond: Boolean, detail: String = "") {
+    if (cond) {
+        println("  [PASS] $name")
+        passed++
+    } else {
+        val m = "  [FAIL] $name${if (detail.isBlank()) "" else " - $detail"}"
+        System.err.println(m)
+        failures.add(m)
+        failed++
+    }
+}
+
+private fun testProfileStrongDefaults() {
+    println("\n>>> testProfileStrongDefaults")
+    val p = LowRamPolicy.profileFor(liteMode = false)
+    check("poll 1000", p.pollIntervalMs == 1000L, p.pollIntervalMs.toString())
+    check("fast poll 250", p.fastPollIntervalMs == 250L, p.fastPollIntervalMs.toString())
+    check("scrape budget 4500", p.scrapeBudgetMs == 4500L, p.scrapeBudgetMs.toString())
+    check("workers 4", p.translationWorkers == 4, p.translationWorkers.toString())
+    check("semaphore 3", p.sceneSemaphore == 3, p.sceneSemaphore.toString())
+    check("chunk 45", p.maxChunkCues == 45, p.maxChunkCues.toString())
+    check("context 12", p.contextWindowSize == 12, p.contextWindowSize.toString())
+    check("hls 500", p.hlsMaxSegments == 500, p.hlsMaxSegments.toString())
+    check("auto switch allowed", p.allowAutoTrackSwitch)
+    check("fallback allowed", p.allowFallbackDiscovery)
+    check("profiling allowed", p.allowCharacterProfiling)
+}
+
+private fun testProfileLite() {
+    println("\n>>> testProfileLite")
+    val p = LowRamPolicy.profileFor(liteMode = true)
+    check("poll 2500", p.pollIntervalMs == 2500L, p.pollIntervalMs.toString())
+    check("fast poll 1000", p.fastPollIntervalMs == 1000L, p.fastPollIntervalMs.toString())
+    check("scrape budget 2000", p.scrapeBudgetMs == 2000L, p.scrapeBudgetMs.toString())
+    check("workers 1", p.translationWorkers == 1, p.translationWorkers.toString())
+    check("semaphore 1", p.sceneSemaphore == 1, p.sceneSemaphore.toString())
+    check("chunk 25", p.maxChunkCues == 25, p.maxChunkCues.toString())
+    check("context 6", p.contextWindowSize == 6, p.contextWindowSize.toString())
+    check("hls 150", p.hlsMaxSegments == 150, p.hlsMaxSegments.toString())
+    check("boot guard 10000", p.playerBootGuardMs == 10000L, p.playerBootGuardMs.toString())
+    check("auto switch off", !p.allowAutoTrackSwitch)
+    check("fallback off", !p.allowFallbackDiscovery)
+    check("profiling off", !p.allowCharacterProfiling)
+    check("subtitle cap 4MB", p.maxSubtitleBytes == 4 * 1024 * 1024, p.maxSubtitleBytes.toString())
+    check("zip cap 8MB", p.maxZipEntryBytes == 8 * 1024 * 1024, p.maxZipEntryBytes.toString())
+}
+
+private fun testSuggestLiteMode() {
+    println("\n>>> testSuggestLiteMode")
+    check("low-ram device suggests", LowRamPolicy.shouldSuggestLiteMode(true, 512, 512))
+    check("192MB class suggests", LowRamPolicy.shouldSuggestLiteMode(false, 192, 1024))
+    check("192MB heap suggests", LowRamPolicy.shouldSuggestLiteMode(false, 1024, 192))
+    check("193MB class is fine", !LowRamPolicy.shouldSuggestLiteMode(false, 193, 1024))
+    check("strong device is fine", !LowRamPolicy.shouldSuggestLiteMode(false, 512, 512))
+}
+
+fun main() {
+    println("=== Suite Switches & Low-RAM Tests ===")
+    try {
+        testProfileStrongDefaults()
+        testProfileLite()
+        testSuggestLiteMode()
+    } catch (t: Throwable) {
+        failures.add("UNCAUGHT: ${t.javaClass.name}: ${t.message}")
+        failed++
+        t.printStackTrace()
+    }
+    println("=== SUMMARY: $passed PASSED, $failed FAILED ===")
+    if (failed > 0) {
+        failures.forEach { System.err.println(it) }
+        System.exit(1)
+    }
+    println("ALL SUITE SWITCHES & LOW RAM TESTS PASSED")
+    System.exit(0)
+}
