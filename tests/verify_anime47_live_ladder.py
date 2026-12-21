@@ -35,12 +35,21 @@ HARNESS_SRC = '''
 package tests.anime47.live
 
 import com.anime47.enricher.Anime47Matcher
+import com.anime47.enricher.models.AlternativeTitle
+import com.anime47.enricher.models.SearchResult
 
 fun main(args: Array<String>) {
     val parsed = Anime47Matcher.parseMediaInfo(args[0])
     val ladder = Anime47Matcher.buildSearchQueries(parsed.cleanTitle)
     println("CLEAN=" + parsed.cleanTitle)
     for (q in ladder) println("Q=" + q)
+    // Rank the candidates exactly like production does, using id|title lines on stdin.
+    val candidates = generateSequence(::readLine).filter { it.isNotBlank() }.map { line ->
+        val id = line.substringBefore("|").toInt()
+        val title = line.substringAfter("|")
+        SearchResult(id = id, title = title, titles = emptyList<AlternativeTitle>())
+    }.toList()
+    println("RANKED=" + (Anime47Matcher.rankSearchResults(listOf(parsed.cleanTitle), candidates)?.id ?: "null"))
 }
 '''
 
@@ -91,23 +100,27 @@ def compile_harness():
     return cp_jars
 
 
-def ladder_for(cp_jars, title):
+def ladder_for(cp_jars, title, candidates):
     run_cp = os.pathsep.join([OUT_DIR] + cp_jars)
+    stdin_text = "\n".join("%d|%s" % (cid, ctitle) for cid, ctitle in candidates)
     res = subprocess.run(
         ["java", "-Dfile.encoding=UTF-8", "-cp", run_cp, MAIN_CLASS, title],
-        capture_output=True, text=True,
+        input=stdin_text, capture_output=True, text=True,
     )
     if res.returncode != 0:
         print(res.stderr)
         sys.exit(res.returncode)
     clean = None
+    ranked = None
     queries = []
     for line in res.stdout.splitlines():
         if line.startswith("CLEAN="):
             clean = line[len("CLEAN="):]
         elif line.startswith("Q="):
             queries.append(line[len("Q="):])
-    return clean, queries
+        elif line.startswith("RANKED="):
+            ranked = line[len("RANKED="):]
+    return clean, queries, ranked
 
 
 def search_api(query):
@@ -127,7 +140,7 @@ def main():
     failures = 0
     for label, title, expected_id in CASES:
         print("\n== " + label)
-        clean, queries = ladder_for(cp_jars, title)
+        clean, queries, _ = ladder_for(cp_jars, title, [])
         print("  clean title: " + str(clean))
         hit = False
         for q in queries:
@@ -136,15 +149,22 @@ def main():
                 failures += 1
                 continue
             data = search_api(q)
-            ids = [r.get("id") for r in data.get("results") or []]
+            results = data.get("results") or []
+            ids = [r.get("id") for r in results]
             mark = "HIT" if expected_id in ids else "miss"
             print("  [%s] (%d chars) '%s' -> %s" % (mark, len(q), q, ids[:5]))
             if expected_id in ids:
-                hit = True
+                print("  [%s] first result is the expected anime" % ("PASS" if ids[0] == expected_id else "WARN"))
+                candidates = [(r.get("id"), r.get("title") or "") for r in results if r.get("id") is not None]
+                _, _, ranked = ladder_for(cp_jars, title, candidates)
+                print("  ranking picked: %s (expected %d)" % (ranked, expected_id))
+                if ranked == str(expected_id):
+                    print("  [PASS] %s resolved and ranked correctly" % label)
+                    hit = True
+                else:
+                    print("  [FAIL] %s found but ranking picked the wrong entry" % label)
                 break
-        if hit:
-            print("  [PASS] %s resolved via ladder" % label)
-        else:
+        if not hit:
             print("  [FAIL] %s not resolved by any ladder step" % label)
             failures += 1
     if failures:

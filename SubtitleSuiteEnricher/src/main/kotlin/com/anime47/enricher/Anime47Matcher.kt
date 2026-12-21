@@ -107,16 +107,23 @@ object Anime47Matcher {
      * respecting [maxLen] (the Anime47 search API rejects keywords over 100
      * characters) and returning at most [maxQueries] distinct queries.
      */
-    fun buildSearchQueries(title: String, maxLen: Int = 100, maxQueries: Int = 5): List<String> {
-        // The API matches whole words, so punctuation glued to words (":" in "Explorer:",
-        // "-" inside "Uchuusen-mochi") makes those tokens miss. Split on every non-letter/digit.
-        val words = title.trim()
+    fun buildSearchQueries(title: String, maxLen: Int = 100, maxQueries: Int = 6): List<String> {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return emptyList()
+
+        // The API matches whole words and is inconsistent about punctuation:
+        // "Re:Zero" / "Dr. Stone" / "JoJo's" only match WITH punctuation, while
+        // "Magical★Explorer:" and "Uchuusen-mochi" only match WITHOUT it.
+        // So try the punctuated form first, then the de-punctuated form, then shorten both.
+        val rawWords = trimmed.split(Regex("""\s+""")).filter { it.isNotBlank() }
+        val cleanWords = trimmed
             .replace(Regex("""[^\p{L}\p{Nd}]+"""), " ")
             .split(Regex("""\s+"""))
             .filter { it.isNotBlank() }
-        if (words.isEmpty()) return emptyList()
+        if (rawWords.isEmpty() && cleanWords.isEmpty()) return emptyList()
 
-        fun fit(wordCount: Int): String {
+        fun fit(words: List<String>, wordCount: Int): String {
+            if (words.isEmpty()) return ""
             var count = wordCount.coerceAtMost(words.size)
             while (count >= 1) {
                 val candidate = words.take(count).joinToString(" ")
@@ -128,19 +135,31 @@ object Anime47Matcher {
             return ""
         }
 
-        val counts = mutableListOf<Int>()
-        var n = words.size
-        while (n >= 2) {
-            counts.add(n)
-            n /= 2
+        fun countsFor(size: Int): List<Int> {
+            val counts = mutableListOf<Int>()
+            var n = size
+            while (n >= 2) {
+                counts.add(n)
+                n /= 2
+            }
+            if (size == 1) counts.add(1)
+            if (counts.isNotEmpty() && counts.last() != 2 && size > 1) counts.add(2)
+            return counts
         }
-        if (words.size == 1) counts.add(1)
-        if (counts.last() != 2 && words.size > 1) counts.add(2)
 
-        return counts.map { fit(it) }
-            .filter { it.isNotBlank() }
-            .distinct()
-            .take(maxQueries)
+        val rawCounts = countsFor(rawWords.size)
+        val cleanCounts = countsFor(cleanWords.size)
+
+        val ladder = mutableListOf<String>()
+        // At each shortening level, try the punctuated form first, then the de-punctuated one,
+        // so the ladder keeps getting shorter and both spellings are covered.
+        val levels = maxOf(rawCounts.size, cleanCounts.size)
+        for (i in 0 until levels) {
+            rawCounts.getOrNull(i)?.let { ladder.add(fit(rawWords, it)) }
+            cleanCounts.getOrNull(i)?.let { ladder.add(fit(cleanWords, it)) }
+        }
+
+        return ladder.filter { it.isNotBlank() }.distinct().take(maxQueries)
     }
 
     /**
@@ -167,19 +186,35 @@ object Anime47Matcher {
 
             var score = 0.0
             for (query in queries) {
+                val queryWords = query.split(" ").filter { it.isNotBlank() }
                 for (candidateTitle in candidateTitles) {
-                    val dice = calculateSimilarity(query, candidateTitle)
-                    val recall = tokenRecall(query, candidateTitle)
-                    var candidateScore = max(dice, recall)
-                    val queryWords = query.split(" ")
-                    if (queryWords.size >= 3 && candidateTitle.startsWith(queryWords.take(3).joinToString(" "))) {
-                        candidateScore = max(candidateScore, 0.9)
+                    val candidateWords = candidateTitle.split(" ").filter { it.isNotBlank() }
+                    var candidateScore = max(
+                        calculateSimilarity(query, candidateTitle),
+                        tokenRecall(query, candidateTitle)
+                    )
+
+                    // Containment: a candidate fully inside the query is usually the base show
+                    // ("Naruto" inside "Naruto Shippuden"), but a longer candidate that merely
+                    // contains the query is usually a sequel/movie ("One Piece Film: Red").
+                    val contained = query.contains(candidateTitle) || candidateTitle.contains(query)
+                    if (contained) {
+                        val shorter = minOf(queryWords.size, candidateWords.size).toDouble()
+                        val longer = maxOf(queryWords.size, candidateWords.size).toDouble()
+                        val lengthRatio = if (longer > 0) shorter / longer else 0.0
+                        val isCandidateShorter = candidateWords.size <= queryWords.size
+                        // Reward when the candidate is the concise core title, penalize when it is an extension.
+                        candidateScore = max(candidateScore, if (isCandidateShorter) 0.8 + 0.2 * lengthRatio else 0.6 + 0.3 * lengthRatio)
                     }
+
                     if (candidateScore > score) score = candidateScore
                 }
             }
 
-            if (score > bestScore) {
+            // Tie-break by shorter title (the base show, not a sequel), then keep the earlier one.
+            if (score > bestScore + 1e-9 ||
+                (bestMatch != null && kotlin.math.abs(score - bestScore) <= 1e-9 && candidate.title.length < bestMatch.title.length)
+            ) {
                 bestScore = score
                 bestMatch = candidate
             }
