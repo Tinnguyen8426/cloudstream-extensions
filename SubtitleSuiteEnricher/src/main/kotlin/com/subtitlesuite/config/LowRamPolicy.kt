@@ -128,6 +128,17 @@ object LowRamPolicy {
     }
 
     /**
+     * Whether the manual-translation-button poller may run a tick. Strong devices
+     * keep the old always-on cadence; lite devices wait until the player has
+     * finished booting and is actually active, so no fragment scan / view touch
+     * competes with the player's own startup.
+     */
+    fun shouldPollManualButton(liteMode: Boolean, bootGuardActive: Boolean, playerActive: Boolean): Boolean {
+        if (!liteMode) return true
+        return !bootGuardActive && playerActive
+    }
+
+    /**
      * Subtitle emissions are held back while the player boots: each emitted track
      * makes CloudStream post LiveData into its synchronized player state, and can
      * trigger its own reloadPlayer while the first decode is still starting.

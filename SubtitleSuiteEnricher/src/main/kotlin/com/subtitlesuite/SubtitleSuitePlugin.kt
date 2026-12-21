@@ -115,15 +115,31 @@ class SubtitleSuitePlugin : Plugin() {
         if (TranslatorConfig.isEnabled) {
             manualButtonJob = pluginScope.launch {
                 while (isActive) {
-                    try {
-                        ManualTranslationButton.sync()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Throwable) {
-                        logW("Manual button sync error: ${e.message}")
-                    }
                     val profile = com.subtitlesuite.config.LowRamPolicy
                         .profileFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
+                    val ui = try {
+                        PlayerSubtitleBridge.readPlayerUiStateCached()
+                    } catch (_: Throwable) {
+                        PlayerSubtitleBridge.PlayerUiState(false, true)
+                    }
+                    val mayPoll = try {
+                        com.subtitlesuite.config.LowRamPolicy.shouldPollManualButton(
+                            liteMode = com.subtitlesuite.config.SuiteConfig.liteModeEnabled,
+                            bootGuardActive = PlayerSubtitleBridge.bootGuardActive(),
+                            playerActive = ui.active
+                        )
+                    } catch (_: Throwable) {
+                        true
+                    }
+                    if (mayPoll) {
+                        try {
+                            ManualTranslationButton.sync()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            logW("Manual button sync error: ${e.message}")
+                        }
+                    }
                     val interval = try {
                         if (ManualTranslationButton.isFastPollNeeded()) profile.fastPollIntervalMs
                         else profile.pollIntervalMs
