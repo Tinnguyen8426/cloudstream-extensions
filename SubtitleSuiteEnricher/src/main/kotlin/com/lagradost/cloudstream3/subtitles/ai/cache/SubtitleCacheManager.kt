@@ -173,7 +173,14 @@ object SubtitleCacheManager {
         val tempFile = File(fullDir, "tmp_${System.currentTimeMillis()}_$cacheKey.srt")
 
         try {
-            tempFile.writeText(srtContent, Charsets.UTF_8)
+            try {
+                tempFile.writeText(srtContent, Charsets.UTF_8)
+            } catch (oom: OutOfMemoryError) {
+                // Free cache space, then retry once before giving up on caching.
+                try { pruneCache(context) } catch (_: Throwable) {}
+                try { tempFile.delete() } catch (_: Throwable) {}
+                tempFile.writeText(srtContent, Charsets.UTF_8)
+            }
 
             var replaced = false
 

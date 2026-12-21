@@ -11,6 +11,10 @@ import com.subtitlesuite.config.SuiteConfig
 /**
  * Programmatic switch board (no XML): one checkbox per source/feature.
  * A switch that is off means the feature is never initialized or called.
+ *
+ * Checkbox changes are staged locally; nothing mutates global state until
+ * "Lưu" is pressed. On save, servers and the provider hook are reconciled so
+ * most changes apply without a CloudStream restart.
  */
 object SuiteSwitchesDialog {
 
@@ -43,9 +47,6 @@ object SuiteSwitchesDialog {
             Toggle("  ↳ Custom addons", "Addon Stremio tự nhập", { SuiteConfig.stremioCustomAddonsEnabled }) { SuiteConfig.stremioCustomAddonsEnabled = it },
             Toggle("AI Translator", "Dịch phụ đề tự động", { com.lagradost.cloudstream3.subtitles.ai.config.TranslatorConfig.isEnabled }) { v ->
                 com.lagradost.cloudstream3.subtitles.ai.config.TranslatorConfig.isEnabled = v
-                com.lagradost.cloudstream3.subtitles.ai.config.TranslatorConfig.appContext?.let {
-                    com.lagradost.cloudstream3.subtitles.ai.config.TranslatorConfig.save(it)
-                }
             },
             Toggle("Tự chuyển sang bản dịch AI", "Tắt để không reload player", { SuiteConfig.autoSwitchToAiTrackEnabled }) { SuiteConfig.autoSwitchToAiTrackEnabled = it },
             Toggle("Tự dò phụ đề dự phòng", "Quét manifest/HLS khi không thấy phụ đề", { SuiteConfig.fallbackDiscoveryEnabled }) { SuiteConfig.fallbackDiscoveryEnabled = it },
@@ -54,12 +55,12 @@ object SuiteSwitchesDialog {
         )
 
         val boxes = mutableListOf<Pair<Toggle, CheckBox>>()
-        for (toggle in toggles) {            val box = CheckBox(context).apply {
+        for (toggle in toggles) {
+            val box = CheckBox(context).apply {
                 text = toggle.label
                 textSize = 14f
                 isChecked = toggle.get()
                 setPadding(pad, (4 * density).toInt(), pad, 0)
-                setOnCheckedChangeListener { _, checked -> toggle.set(checked) }
             }
             val hint = TextView(context).apply {
                 text = toggle.hint
@@ -67,11 +68,10 @@ object SuiteSwitchesDialog {
                 alpha = 0.7f
                 setPadding((pad + (24 * density).toInt()), 0, pad, (4 * density).toInt())
             }
+            boxes.add(toggle to box)
             layout.addView(box)
             layout.addView(hint)
         }
-
-        val scroll = ScrollView(context).apply { addView(layout) }
 
         val diagnostics = TextView(context).apply {
             text = "Xem chẩn đoán (mốc cuối trước khi văng)"
@@ -97,19 +97,57 @@ object SuiteSwitchesDialog {
         }
         layout.addView(diagnostics)
 
+        val scroll = ScrollView(context).apply { addView(layout) }
+
         AlertDialog.Builder(context)
             .setTitle("Công tắc & chế độ nhẹ")
             .setView(scroll)
             .setPositiveButton("Lưu") { _, _ ->
+                boxes.forEach { (toggle, box) -> try { toggle.set(box.isChecked) } catch (_: Throwable) {} }
                 try { SuiteConfig.save(context) } catch (_: Throwable) {}
-                try {
-                    com.stremio.subenricher.StremioConfig.init(context)
-                } catch (_: Throwable) {}
+                reconcileRuntime(context)
             }
             .setNegativeButton("Hủy") { _, _ ->
-                // Discard in-memory edits by reloading persisted values.
+                // Discard staged edits by reloading persisted values.
                 try { SuiteConfig.init(context) } catch (_: Throwable) {}
+                try {
+                    com.lagradost.cloudstream3.subtitles.ai.config.TranslatorConfig.init(context)
+                } catch (_: Throwable) {}
             }
             .show()
+    }
+
+    /**
+     * Applies switch changes to already-running components without a restart:
+     * local servers start/stop on demand and the provider hook attaches only
+     * when something is enabled.
+     */
+    private fun reconcileRuntime(context: Context) {
+        val aiOn = com.lagradost.cloudstream3.subtitles.ai.config.TranslatorConfig.isEnabled
+        try {
+            if (aiOn) com.lagradost.cloudstream3.subtitles.ai.server.AITranslatorLocalServer.start(context)
+            else com.lagradost.cloudstream3.subtitles.ai.server.AITranslatorLocalServer.stop()
+        } catch (_: Throwable) {}
+
+        try {
+            if (SuiteConfig.kitsunekkoEnabled) com.kitsunekko.enricher.KitsunekkoLocalServer.start(context)
+            else com.kitsunekko.enricher.KitsunekkoLocalServer.stop()
+        } catch (_: Throwable) {}
+
+        try {
+            if (SuiteConfig.anySubtitleSourceEnabled() || aiOn) {
+                com.subtitlesuite.hook.UnifiedSubtitleHook.attach(context)
+            } else {
+                com.subtitlesuite.hook.UnifiedSubtitleHook.detach()
+            }
+        } catch (_: Throwable) {}
+
+        try {
+            com.stremio.subenricher.StremioConfig.init(context)
+        } catch (_: Throwable) {}
+
+        try {
+            com.lagradost.cloudstream3.subtitles.ai.config.TranslatorConfig.save(context)
+        } catch (_: Throwable) {}
     }
 }

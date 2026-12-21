@@ -452,6 +452,10 @@ object PlayerSubtitleBridge {
     )
 
     @Volatile private var bootGuardUntilMs: Long = 0L
+    private val mediaGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+
+    /** Call whenever a new video/session starts; invalidates deferred reloads. */
+    fun markNewMediaGeneration(): Long = mediaGeneration.incrementAndGet()
 
     /**
      * Marks the player boot window: no reload may happen until it elapses.
@@ -576,9 +580,17 @@ object PlayerSubtitleBridge {
     private fun preferDeferred(subFile: SubtitleFile): Boolean {
         val delayMs = (bootGuardUntilMs - System.currentTimeMillis()).coerceAtLeast(0L)
         if (delayMs <= 0L || !com.subtitlesuite.config.SuiteConfig.autoSwitchToAiTrackEnabled) return false
+        val generation = mediaGeneration.get()
         try {
             Handler(Looper.getMainLooper()).postDelayed({
-                try { addAndPrefer(subFile) } catch (_: Throwable) {}
+                try {
+                    val stillValid = com.subtitlesuite.config.LowRamPolicy.shouldRunDeferred(
+                        capturedGeneration = generation,
+                        currentGeneration = mediaGeneration.get(),
+                        autoSwitchEnabled = com.subtitlesuite.config.SuiteConfig.autoSwitchToAiTrackEnabled
+                    )
+                    if (stillValid) addAndPrefer(subFile) else Unit
+                } catch (_: Throwable) {}
             }, delayMs + 500L)
             return true
         } catch (_: Throwable) {

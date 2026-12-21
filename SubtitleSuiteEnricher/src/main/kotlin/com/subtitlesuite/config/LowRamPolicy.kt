@@ -64,6 +64,21 @@ object LowRamPolicy {
 
     fun profileFor(liteMode: Boolean): RuntimeProfile = if (liteMode) LITE else STRONG
 
+    /** Configured chunk size, capped by the active profile (never raised). */
+    fun effectiveChunkCues(configured: Int, liteMode: Boolean = false): Int =
+        minOf(configured, profileFor(liteMode).maxChunkCues)
+
+    /** Configured context window, capped by the active profile (never raised). */
+    fun effectiveContextWindow(configured: Int, liteMode: Boolean = false): Int =
+        minOf(configured, profileFor(liteMode).contextWindowSize)
+
+    /**
+     * A deferred runnable may only act if the media generation it was scheduled
+     * for is still current and auto-switch is still on.
+     */
+    fun shouldRunDeferred(capturedGeneration: Long, currentGeneration: Long, autoSwitchEnabled: Boolean): Boolean =
+        autoSwitchEnabled && capturedGeneration == currentGeneration
+
     /**
      * How long AI work must wait after the loadLinks window closes, so the
      * player can finish booting before translation traffic starts.
@@ -81,8 +96,9 @@ object LowRamPolicy {
     fun keysToDrop(keysToCancelled: Map<String, Boolean>, max: Int): List<String> {
         val excess = keysToCancelled.size - max
         if (excess <= 0) return emptyList()
-        val ordered = keysToCancelled.entries.sortedBy { (_, cancelled) -> if (cancelled) 0 else 1 }
-        return ordered.take(excess).map { it.key }
+        val cancelled = keysToCancelled.entries.filter { it.value }.map { it.key }
+        // Live sessions are never evicted; the map may stay above max until they end.
+        return cancelled.take(excess)
     }
 
     /**

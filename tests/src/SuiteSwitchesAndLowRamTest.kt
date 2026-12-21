@@ -79,6 +79,16 @@ private fun testBoundedReadsCaps() {
     val small = ByteArray(500) { it.toByte() }
     val whole = BoundedReads.readAtMost(ByteArrayInputStream(small), maxBytes = 1024 * 1024)
     check("small stream returned whole", whole.contentEquals(small), whole.size.toString())
+
+    val tmp = java.io.File.createTempFile("bounded", ".bin")
+    try {
+        tmp.writeBytes(small)
+        val fromFile = BoundedReads.readAtMost(tmp, maxBytes = 100)
+        check("file variant caps", fromFile != null && fromFile.size == 100, fromFile?.size.toString())
+        check("missing file is null", BoundedReads.readAtMost(java.io.File(tmp, "nope")) == null)
+    } finally {
+        tmp.delete()
+    }
 }
 
 private fun testBoundedReadsEmpty() {
@@ -207,12 +217,50 @@ private fun testRingTrim() {
     check("empty stays empty", SuiteDiagnostics.trimLines(emptyList(), max = 40).isEmpty())
 }
 
+private fun testEffectiveLimits() {
+    println("\n>>> testEffectiveLimits")
+    check("strong keeps configured chunk", LowRamPolicy.effectiveChunkCues(45) == 45)
+    check("lite caps chunk at 25", LowRamPolicy.effectiveChunkCues(45, liteMode = true) == 25)
+    check("lite never raises a smaller config", LowRamPolicy.effectiveChunkCues(15, liteMode = true) == 15)
+    check("strong keeps configured context", LowRamPolicy.effectiveContextWindow(12) == 12)
+    check("lite caps context at 6", LowRamPolicy.effectiveContextWindow(12, liteMode = true) == 6)
+}
+
+private fun testDeferredRunnableGuard() {
+    println("\n>>> testDeferredRunnableGuard")
+    check("same generation runs", LowRamPolicy.shouldRunDeferred(capturedGeneration = 7, currentGeneration = 7, autoSwitchEnabled = true))
+    check("new media cancels old deferred runnable", !LowRamPolicy.shouldRunDeferred(capturedGeneration = 7, currentGeneration = 8, autoSwitchEnabled = true))
+    check("auto switch off cancels deferred runnable", !LowRamPolicy.shouldRunDeferred(capturedGeneration = 7, currentGeneration = 7, autoSwitchEnabled = false))
+}
+
+private fun testPruneNeverDropsLive() {
+    println("\n>>> testPruneNeverDropsLive")
+    val keys = mapOf("live1" to false, "dead1" to true, "live2" to false, "dead2" to true)
+    val drop = LowRamPolicy.keysToDrop(keys, max = 1)
+    check("only cancelled dropped", drop.toSet() == setOf("dead1", "dead2"), drop.toString())
+    check("live sessions survive over-limit", keys.keys.count { it !in drop } == 2, drop.toString())
+    check("no cancelled -> nothing dropped", LowRamPolicy.keysToDrop(mapOf("a" to false, "b" to false), max = 0).isEmpty())
+}
+
+private fun testReadAtMostDoesNotOverconsume() {
+    println("\n>>> testReadAtMostDoesNotOverconsume")
+    val data = ByteArray(100) { it.toByte() }
+    val stream = ByteArrayInputStream(data)
+    val read = BoundedReads.readAtMost(stream, maxBytes = 10)
+    check("reads exactly cap", read.size == 10, read.size.toString())
+    check("stream positioned at cap", stream.read() == data[10].toInt(), "next byte should be index 10")
+}
+
 fun main() {
     println("=== Suite Switches & Low-RAM Tests ===")
     try {
         testProfileStrongDefaults()
         testProfileLite()
         testSuggestLiteMode()
+        testEffectiveLimits()
+        testDeferredRunnableGuard()
+        testPruneNeverDropsLive()
+        testReadAtMostDoesNotOverconsume()
         testSuiteConfigDefaults()
         testAnySubtitleSourceEnabled()
         testBoundedReadsCaps()

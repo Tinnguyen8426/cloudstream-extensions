@@ -290,10 +290,15 @@ object StreamSubtitleExtractor {
 
         val cueBlocks = mutableListOf<String>()
         var lastCueKey: String? = null
+        var cueBytes = 0
+        val maxCueBytes = com.subtitlesuite.config.LowRamPolicy
+            .profileFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
+            .maxSubtitleBytes
 
         val completed = withTimeoutOrNull(15000L) {
             for (segUrl in segmentUrls) {
                 if (!currentCoroutineContext().isActive) return@withTimeoutOrNull false
+                if (cueBytes >= maxCueBytes) break
                 val segBytes = fetchBytes(segUrl, headers.ifEmpty { null }) ?: continue
                 val segText = decodeUtf8NoBom(segBytes)
                     .replace("\r\n", "\n")
@@ -302,6 +307,7 @@ object StreamSubtitleExtractor {
                 for ((dedupKey, blockText) in extracted) {
                     if (dedupKey != lastCueKey) {
                         cueBlocks.add(blockText)
+                        cueBytes += blockText.length * 2
                         lastCueKey = dedupKey
                     }
                 }

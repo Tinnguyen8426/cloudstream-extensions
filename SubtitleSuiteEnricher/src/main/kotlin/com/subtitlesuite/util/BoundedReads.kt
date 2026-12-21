@@ -27,11 +27,6 @@ object BoundedReads {
             out.write(buf, 0, n)
             total += n
         }
-        // Drain one extra chunk only to detect truncation; never buffer it.
-        val truncated = total >= maxBytes && input.read() >= 0
-        if (truncated) {
-            System.err.println("[BoundedReads] payload truncated at $maxBytes bytes")
-        }
         return out.toByteArray()
     }
 

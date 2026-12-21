@@ -46,6 +46,11 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
     companion object {
         private const val TAG = "SubtitleEnrichedMainAPI"
         const val SCRAPE_BUDGET_MS = 4500L
+
+        /** Active scrape budget: full value on strong devices, lite value in lite mode. */
+        fun scrapeBudgetMs(): Long = com.subtitlesuite.config.LowRamPolicy
+            .profileFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
+            .scrapeBudgetMs
     }
 
     override var name: String
@@ -356,7 +361,7 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
         }
 
         val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000
-        val remainingMs = (SCRAPE_BUDGET_MS - elapsedMs).coerceAtLeast(0L)
+        val remainingMs = (scrapeBudgetMs() - elapsedMs).coerceAtLeast(0L)
         if (sourceJobs.isNotEmpty() && remainingMs > 0) {
             withTimeoutOrNull(remainingMs) {
                 for (job in sourceJobs) {
@@ -382,6 +387,7 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
 
         // The player is about to be created: no reloads until it has booted.
         com.subtitlesuite.config.SuiteDiagnostics.mark("handoff")
+        try { PlayerSubtitleBridge.markNewMediaGeneration() } catch (_: Throwable) {}
         try {
             PlayerSubtitleBridge.markPlayerBootWindow(
                 com.subtitlesuite.config.LowRamPolicy

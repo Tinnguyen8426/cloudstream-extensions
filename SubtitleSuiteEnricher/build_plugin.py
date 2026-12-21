@@ -232,9 +232,19 @@ def main():
     dex_file = os.path.join(dex_out_dir, "classes.dex")
 
     print(f"[*] Packaging into {CS3_FILE_NAME}...")
+    def add_entry(z, path, arcname):
+        # Normalize permissions so the artifact is identical on Termux, Linux CI
+        # and Windows: regular file, rw-rw-rw-, no platform flags.
+        info = zipfile.ZipInfo(arcname)
+        info.compress_type = zipfile.ZIP_DEFLATED
+        info.external_attr = 0o100666 << 16
+        info.create_system = 0
+        with open(path, "rb") as src:
+            z.writestr(info, src.read())
+
     with zipfile.ZipFile(cs3_file, 'w', zipfile.ZIP_DEFLATED) as z:
-        z.write(dex_file, "classes.dex")
-        z.write(manifest_file, "manifest.json")
+        add_entry(z, dex_file, "classes.dex")
+        add_entry(z, manifest_file, "manifest.json")
 
     file_size = os.path.getsize(cs3_file)
     file_hash = compute_sha256(cs3_file)

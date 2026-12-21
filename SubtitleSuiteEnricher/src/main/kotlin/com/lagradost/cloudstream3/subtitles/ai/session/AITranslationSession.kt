@@ -1228,8 +1228,14 @@ class AITranslationSession(
             val sourceContentHash = SubtitleCacheManager.computeContentHash(rawContent)
             sourceHashRef = sourceContentHash
 
-            // Step 4: Parse source cues once (shared by cache verification and translation)
-            val cues = SubtitleParser.parse(rawContent)
+            // Step 4: Parse source cues once (shared by cache verification and translation).
+            // OOM contained: a pathological file must not kill the player process.
+            val cues = com.subtitlesuite.util.OomGuarded.run() { SubtitleParser.parse(rawContent) }
+                ?: run {
+                    logE(TAG, "Out of memory while parsing subtitle from: ${candidate.url}")
+                    onCandidateFailed(candidate, "[AI Translator] Lỗi: Phụ đề quá lớn cho thiết bị này.")
+                    return@withContext
+                }
             if (cues.isEmpty()) {
                 logE(TAG, "Subtitle parser extracted 0 valid cues from content: ${candidate.url}")
                 onCandidateFailed(candidate, "[AI Translator] Lỗi: Không phân tích được định dạng phụ đề.")
@@ -1368,7 +1374,11 @@ class AITranslationSession(
                     logI(TAG, "Seeded $seeded/${cues.size} cues from persisted translation (chunk cache kept the rest).")
                 }
             }
-            val maxChunkSize = TranslatorConfig.maxChunkCues.coerceIn(25, 50)
+            val maxChunkSize = com.subtitlesuite.config.LowRamPolicy
+                .effectiveChunkCues(
+                    TranslatorConfig.maxChunkCues.coerceIn(25, 50),
+                    com.subtitlesuite.config.SuiteConfig.liteModeEnabled
+                )
             val pauseMs = TranslatorConfig.dynamicScenePauseMs
             val chunks = splitIntoProgressiveChunks(
                 cues = cues,
@@ -1413,7 +1423,11 @@ class AITranslationSession(
                 modelName = effectiveModel
             )
 
-            val lookbehindSize = TranslatorConfig.contextWindowSize.coerceIn(2, 12)
+            val lookbehindSize = com.subtitlesuite.config.LowRamPolicy
+                .effectiveContextWindow(
+                    TranslatorConfig.contextWindowSize.coerceIn(2, 12),
+                    com.subtitlesuite.config.SuiteConfig.liteModeEnabled
+                )
             val window = DialogueContextWindow(
                 lookbehindSize = lookbehindSize,
                 lookaheadSize = 8,
@@ -1724,7 +1738,11 @@ class AITranslationSession(
 
             if (TranslatorConfig.highSpeedMode && sceneGroups.size > 1) {
                 logI(TAG, "Executing High-Speed Scene Parallelism (Semaphore 3) across ${sceneGroups.size} independent scene groups (${chunks.size} chunks).")
-                val semaphore = Semaphore(3)
+                val semaphore = Semaphore(
+                    com.subtitlesuite.config.LowRamPolicy
+                        .profileFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
+                        .sceneSemaphore
+                )
                 coroutineScope {
                     sceneGroups.map { group ->
                         async {
@@ -2311,6 +2329,9 @@ class AITranslationSession(
                     playlistUrl = url,
                     headers = effectiveHeaders,
                     fetchBytes = { segUrl, segHeaders -> fetchSubtitleBytes(segUrl, segHeaders, unrollHls = false) },
+                    maxSegments = com.subtitlesuite.config.LowRamPolicy
+                        .profileFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
+                        .hlsMaxSegments,
                     depth = 0
                 )
             }

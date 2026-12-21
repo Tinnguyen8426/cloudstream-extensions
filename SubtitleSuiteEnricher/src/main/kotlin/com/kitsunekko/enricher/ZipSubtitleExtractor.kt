@@ -131,7 +131,12 @@ object ZipSubtitleExtractor {
                         val outFile = File(destinationDir, "ep_${targetEpisode}_${sanitizedSlug}.$ext")
                         validateZipSlip(outFile, destinationDir)
 
-                        val rawBytes = com.subtitlesuite.util.BoundedReads.readAtMost(zipInputStream, 8 * 1024 * 1024)
+                        val rawBytes = com.subtitlesuite.util.BoundedReads.readAtMost(
+                            zipInputStream,
+                            com.subtitlesuite.config.LowRamPolicy
+                                .profileFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
+                                .maxZipEntryBytes
+                        )
                         val decodedText = decodeText(rawBytes)
 
                         val tempFile = File(destinationDir, "tmp_${System.currentTimeMillis()}_ep$targetEpisode.$ext")

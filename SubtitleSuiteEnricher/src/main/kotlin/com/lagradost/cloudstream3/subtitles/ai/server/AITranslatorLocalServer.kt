@@ -86,11 +86,10 @@ object AITranslatorLocalServer {
             listeningPort = socket.localPort
             isServerActive = true
 
-            val workerCount = com.subtitlesuite.config.LowRamPolicy
-                .profileFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
-                .translationWorkers
-                .coerceAtLeast(2)
-            val executor = Executors.newFixedThreadPool(workerCount) { runnable ->
+            // Each client may block up to 60s waiting for the session to produce a
+            // file, so the pool must exceed the number of concurrent waiters:
+            // 8 slots keep player file requests from queueing behind stalls.
+            val executor = Executors.newFixedThreadPool(8) { runnable ->
                 Thread(runnable, "AITranslatorLocalServer-Worker").apply {
                     isDaemon = true
                 }
