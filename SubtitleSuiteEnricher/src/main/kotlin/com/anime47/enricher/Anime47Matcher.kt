@@ -98,25 +98,79 @@ object Anime47Matcher {
      * Finds the best matching SearchResult from Anime47 for a given title.
      * Evaluates primary title and alternative titles (English, Romanized, Vietnamese).
      */
-    fun findBestAnimeMatch(cleanQuery: String, candidates: List<SearchResult>): SearchResult? {
+    fun findBestAnimeMatch(cleanQuery: String, candidates: List<SearchResult>): SearchResult? =
+        rankSearchResults(listOf(cleanQuery), candidates)
+
+    /**
+     * Builds a progressive search ladder from a (possibly very long) title:
+     * the full title first, then half, quarter, ... down to two words, always
+     * respecting [maxLen] (the Anime47 search API rejects keywords over 100
+     * characters) and returning at most [maxQueries] distinct queries.
+     */
+    fun buildSearchQueries(title: String, maxLen: Int = 100, maxQueries: Int = 5): List<String> {
+        val words = title.trim().split(Regex("""\s+""")).filter { it.isNotBlank() }
+        if (words.isEmpty()) return emptyList()
+
+        fun fit(wordCount: Int): String {
+            var count = wordCount.coerceAtMost(words.size)
+            while (count >= 1) {
+                val candidate = words.take(count).joinToString(" ")
+                if (candidate.length <= maxLen || count == 1) {
+                    return candidate.take(maxLen).trim()
+                }
+                count--
+            }
+            return ""
+        }
+
+        val counts = mutableListOf<Int>()
+        var n = words.size
+        while (n >= 2) {
+            counts.add(n)
+            n /= 2
+        }
+        if (words.size == 1) counts.add(1)
+        if (counts.last() != 2 && words.size > 1) counts.add(2)
+
+        return counts.map { fit(it) }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(maxQueries)
+    }
+
+    /**
+     * Ranks search candidates against the full original titles (not the
+     * shortened query that produced them). Combines bigram Dice similarity
+     * with token recall, rewards prefix alignment, and falls back to the
+     * first candidate when nothing scores well enough.
+     */
+    fun rankSearchResults(originalTitles: List<String>, candidates: List<SearchResult>): SearchResult? {
         if (candidates.isEmpty()) return null
         if (candidates.size == 1) return candidates.first()
 
-        val normalizedQuery = normalizeString(cleanQuery)
+        val queries = originalTitles.map { normalizeString(it) }.filter { it.isNotBlank() }
+        if (queries.isEmpty()) return candidates.first()
+
         var bestScore = 0.0
         var bestMatch: SearchResult? = null
 
         for (candidate in candidates) {
-            // Check primary title
-            var score = calculateSimilarity(normalizedQuery, normalizeString(candidate.title))
+            val candidateTitles = buildList {
+                add(candidate.title)
+                candidate.titles?.forEach { alt -> alt.title?.let { add(it) } }
+            }.map { normalizeString(it) }.filter { it.isNotBlank() }
 
-            // Check alternative titles
-            candidate.titles?.forEach { alt ->
-                alt.title?.let { altTitle ->
-                    val altScore = calculateSimilarity(normalizedQuery, normalizeString(altTitle))
-                    if (altScore > score) {
-                        score = altScore
+            var score = 0.0
+            for (query in queries) {
+                for (candidateTitle in candidateTitles) {
+                    val dice = calculateSimilarity(query, candidateTitle)
+                    val recall = tokenRecall(query, candidateTitle)
+                    var candidateScore = max(dice, recall)
+                    val queryWords = query.split(" ")
+                    if (queryWords.size >= 3 && candidateTitle.startsWith(queryWords.take(3).joinToString(" "))) {
+                        candidateScore = max(candidateScore, 0.9)
                     }
+                    if (candidateScore > score) score = candidateScore
                 }
             }
 
@@ -126,8 +180,19 @@ object Anime47Matcher {
             }
         }
 
-        // Return best match if similarity passes reasonable confidence threshold (0.45+)
-        return if (bestScore >= 0.45) bestMatch else candidates.firstOrNull()
+        return if (bestScore >= 0.35) bestMatch else candidates.first()
+    }
+
+    /**
+     * Fraction of [query]'s words that also appear in [candidate] (0.0 to 1.0).
+     */
+    private fun tokenRecall(query: String, candidate: String): Double {
+        val queryWords = query.split(" ").filter { it.isNotBlank() }
+        if (queryWords.isEmpty()) return 0.0
+        val candidateWords = candidate.split(" ").filter { it.isNotBlank() }.toSet()
+        if (candidateWords.isEmpty()) return 0.0
+        val hits = queryWords.count { it in candidateWords }
+        return hits.toDouble() / queryWords.size
     }
 
     /**
