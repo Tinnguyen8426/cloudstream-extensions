@@ -63,6 +63,7 @@ object ManualTranslationButton {
      * Idempotent tick; installs/updates the overlay and mirrors the player's controls visibility.
      */
     fun sync() {
+        if (!TranslatorConfig.isEnabled && sessionRef?.get() == null) return
         postMain {
             try {
                 if (!TranslatorConfig.isEnabled) {
@@ -90,7 +91,7 @@ object ManualTranslationButton {
                     return@postMain
                 }
                 val ui = try {
-                    PlayerSubtitleBridge.readPlayerUiState()
+                    PlayerSubtitleBridge.readPlayerUiStateCached()
                 } catch (_: Throwable) {
                     PlayerSubtitleBridge.PlayerUiState(false, true)
                 }

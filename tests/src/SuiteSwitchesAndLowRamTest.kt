@@ -4,6 +4,7 @@ import com.subtitlesuite.config.LowRamPolicy
 import com.subtitlesuite.config.SuiteConfig
 import com.subtitlesuite.util.BoundedReads
 import com.subtitlesuite.util.OomGuarded
+import com.subtitlesuite.util.TtlValue
 import java.io.ByteArrayInputStream
 
 private var passed = 0
@@ -156,6 +157,22 @@ private fun testBootWindowDeferral() {
     check("fallback blocked in lite", !LowRamPolicy.shouldRunFallback(liteMode = true, userSwitchEnabled = true))
 }
 
+private fun testUiStateCacheTtl() {
+    println("\n>>> testUiStateCacheTtl")
+    val clock = longArrayOf(0L)
+    val cache = TtlValue<String>(ttlMs = 1000L, now = { clock[0] })
+    var loads = 0
+    val load: () -> String = { loads++; "state-$loads" }
+
+    check("first read loads", cache.get(load) == "state-1", "loads=$loads")
+    clock[0] = 500
+    check("within ttl returns cached", cache.get(load) == "state-1" && loads == 1, "loads=$loads")
+    clock[0] = 1001
+    check("after ttl reloads", cache.get(load) == "state-2" && loads == 2, "loads=$loads")
+    cache.invalidate()
+    check("invalidate forces reload", cache.get(load) == "state-3" && loads == 3, "loads=$loads")
+}
+
 fun main() {
     println("=== Suite Switches & Low-RAM Tests ===")
     try {
@@ -169,6 +186,7 @@ fun main() {
         testOomGuardReturnsNull()
         testShouldReloadPlayer()
         testBootWindowDeferral()
+        testUiStateCacheTtl()
     } catch (t: Throwable) {
         failures.add("UNCAUGHT: ${t.javaClass.name}: ${t.message}")
         failed++

@@ -283,6 +283,11 @@ object PlayerSubtitleBridge {
         return PlayerUiState(true, isUiVisible(fragment))
     }
 
+    private val uiStateCache = com.subtitlesuite.util.TtlValue<PlayerUiState>(ttlMs = 1000L)
+
+    /** Poller-friendly variant: the full fragment scan runs at most once per second. */
+    fun readPlayerUiStateCached(): PlayerUiState = uiStateCache.get { readPlayerUiState() }
+
     private fun isUiVisible(fragment: Any): Boolean {
         var methodSignal: Boolean? = null
         try {

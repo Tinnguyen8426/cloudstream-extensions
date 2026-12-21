@@ -46,8 +46,7 @@ object BoundedReads {
 }
 
 /**
- * Contains an [OutOfMemoryError] to one subtitle-pipeline operation: runs
- * [cleanup] (drop caches, close handles), logs once, and returns null so video
+ * Contains an [OutOfMemoryError] to one subtitle-pipeline operation: runs * [cleanup] (drop caches, close handles), logs once, and returns null so video
  * playback continues. Non-OOM throwables propagate unchanged.
  */
 object OomGuarded {

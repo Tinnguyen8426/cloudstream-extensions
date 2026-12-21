@@ -37,8 +37,6 @@ import kotlinx.coroutines.launch
 class SubtitleSuitePlugin : Plugin() {
     companion object {
         private const val TAG = "SubtitleSuitePlugin"
-        private const val MANUAL_BUTTON_POLL_INTERVAL_MS = 1000L
-        private const val MANUAL_BUTTON_FAST_POLL_INTERVAL_MS = 250L
     }
 
     private val pluginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -97,22 +95,26 @@ class SubtitleSuitePlugin : Plugin() {
             logW("Failed attaching UnifiedSubtitleHook: ${t.message}")
         }
 
-        manualButtonJob = pluginScope.launch {
-            while (isActive) {
-                try {
-                    ManualTranslationButton.sync()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    logW("Manual button sync error: ${e.message}")
+        if (TranslatorConfig.isEnabled) {
+            manualButtonJob = pluginScope.launch {
+                while (isActive) {
+                    try {
+                        ManualTranslationButton.sync()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        logW("Manual button sync error: ${e.message}")
+                    }
+                    val profile = com.subtitlesuite.config.LowRamPolicy
+                        .profileFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
+                    val interval = try {
+                        if (ManualTranslationButton.isFastPollNeeded()) profile.fastPollIntervalMs
+                        else profile.pollIntervalMs
+                    } catch (_: Throwable) {
+                        profile.pollIntervalMs
+                    }
+                    delay(interval)
                 }
-                val interval = try {
-                    if (ManualTranslationButton.isFastPollNeeded()) MANUAL_BUTTON_FAST_POLL_INTERVAL_MS
-                    else MANUAL_BUTTON_POLL_INTERVAL_MS
-                } catch (_: Throwable) {
-                    MANUAL_BUTTON_POLL_INTERVAL_MS
-                }
-                delay(interval)
             }
         }
 
