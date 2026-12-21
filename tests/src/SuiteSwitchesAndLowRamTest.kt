@@ -3,6 +3,7 @@ package tests.suite
 import com.subtitlesuite.config.LowRamPolicy
 import com.subtitlesuite.config.SuiteConfig
 import com.subtitlesuite.util.BoundedReads
+import com.subtitlesuite.util.AiJson
 import com.subtitlesuite.util.OomGuarded
 import com.subtitlesuite.util.TtlValue
 import java.io.ByteArrayInputStream
@@ -189,6 +190,11 @@ private fun testPruneSessions() {
     check("over limit only cancelled", LowRamPolicy.keysToDrop(mapOf("x" to true), max = 0) == listOf("x"))
 }
 
+private fun testSharedMapperIsSingleton() {
+    println("\n>>> testSharedMapperIsSingleton")
+    check("mapper identity stable", AiJson.mapper === AiJson.mapper)
+}
+
 fun main() {
     println("=== Suite Switches & Low-RAM Tests ===")
     try {
@@ -204,6 +210,7 @@ fun main() {
         testBootWindowDeferral()
         testUiStateCacheTtl()
         testPruneSessions()
+        testSharedMapperIsSingleton()
     } catch (t: Throwable) {
         failures.add("UNCAUGHT: ${t.javaClass.name}: ${t.message}")
         failed++

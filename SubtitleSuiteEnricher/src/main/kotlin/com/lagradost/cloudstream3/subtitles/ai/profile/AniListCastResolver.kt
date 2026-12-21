@@ -59,7 +59,7 @@ object AniListCastResolver {
   }
 }"""
 
-    private val mapper: ObjectMapper = ObjectMapper().registerKotlinModule()
+    private val mapper: ObjectMapper = com.subtitlesuite.util.AiJson.mapper
 
     private fun JsonNode?.textOrNull(): String? =
         this?.takeIf { !it.isNull && it.isTextual }?.asText()?.trim()?.takeIf { it.isNotEmpty() }

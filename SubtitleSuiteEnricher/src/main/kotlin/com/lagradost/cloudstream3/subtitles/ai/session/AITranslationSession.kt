@@ -94,7 +94,7 @@ class AITranslationSession(
         }
 
         private val jsonMapper: ObjectMapper by lazy {
-            ObjectMapper().registerKotlinModule()
+            com.subtitlesuite.util.AiJson.mapper
         }
 
         fun parseDiscoveredRelationships(rawResponse: String): List<CharacterRelationship> {

@@ -15,7 +15,7 @@ import java.util.Locale
  */
 object AITranslatorPromptBuilder {
 
-    private val mapper: ObjectMapper = ObjectMapper().registerKotlinModule()
+    private val mapper: ObjectMapper = com.subtitlesuite.util.AiJson.mapper
 
     fun isBootstrap(lookbehind: List<ContextCue>, characterRegistry: TwoTierCharacterRegistry?): Boolean {
         return lookbehind.isEmpty() && (characterRegistry == null || characterRegistry.characters.isEmpty())

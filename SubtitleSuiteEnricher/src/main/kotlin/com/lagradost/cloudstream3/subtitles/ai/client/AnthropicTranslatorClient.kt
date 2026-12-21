@@ -35,7 +35,7 @@ class AnthropicTranslatorClient(
     val pacingGovernor: PacingGovernor? = null
 ) : AITranslationClient {
 
-    private val mapper: ObjectMapper = ObjectMapper().registerKotlinModule()
+    private val mapper: ObjectMapper = com.subtitlesuite.util.AiJson.mapper
 
     private val client: OkHttpClient by lazy {
         buildAiOkHttpClient(httpClient)

@@ -16,7 +16,7 @@ class DialogueContextWindow(
     val lookaheadSize: Int = 4,
     val maxLookbehindGapMs: Long = 15000L
 ) {
-    private val mapper: ObjectMapper = ObjectMapper().registerKotlinModule()
+    private val mapper: ObjectMapper = com.subtitlesuite.util.AiJson.mapper
 
     // Bounded history sorted strictly monotonically by cue index
     private val translatedHistory = ConcurrentSkipListMap<Int, ContextCue>()
