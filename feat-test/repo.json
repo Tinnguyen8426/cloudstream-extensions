@@ -1,0 +1,9 @@
+{
+    "name": "Subtitle Suite - Feat Test",
+    "iconUrl": "https://raw.githubusercontent.com/recloudstream/cloudstream/master/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+    "description": "Kho test nhánh feat/low-ram-stability-and-switches",
+    "manifestVersion": 1,
+    "pluginLists": [
+        "https://raw.githubusercontent.com/Tinnguyen8426/cloudstream-extensions/feat/low-ram-stability-and-switches/feat-test/plugins.json"
+    ]
+}

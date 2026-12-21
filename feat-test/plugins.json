@@ -1,0 +1,13 @@
+[
+    {
+        "url": "https://raw.githubusercontent.com/Tinnguyen8426/cloudstream-extensions/feat/low-ram-stability-and-switches/feat-test/SubtitleSuiteEnricher.cs3",
+        "status": 1,
+        "version": 1,
+        "name": "Subtitle Suite Enricher (feat test)",
+        "internalName": "SubtitleSuiteEnricher",
+        "authors": ["Subtitle Suite"],
+        "description": "Bản test nhánh feat/low-ram-stability-and-switches: boot guard, giới hạn RAM, công tắc nguồn phụ đề + AI, chế độ nhẹ cho TV yếu, chẩn đoán không cần logcat.",
+        "fileSize": 468741,
+        "fileHash": "sha256-bfdf23d110c88c6631925b1e0dc074c136c846b7eef8ef988f1cdcc37514f021"
+    }
+]
