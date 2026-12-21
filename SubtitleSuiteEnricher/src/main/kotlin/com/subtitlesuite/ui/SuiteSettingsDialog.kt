@@ -29,6 +29,7 @@ object SuiteSettingsDialog {
         layout.addView(desc)
 
         val entries = listOf(
+            "Công tắc & chế độ nhẹ" to { SuiteSwitchesDialog.show(context) },
             "AI Subtitle Translator" to { AITranslatorSettingsDialog.show(context) },
             "Anime47 (tài khoản VIP)" to { Anime47SettingsDialog.show(context) },
             "Kitsunekko (cache & danh mục)" to { KitsunekkoSettingsDialog.show(context) },

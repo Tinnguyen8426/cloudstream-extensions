@@ -83,6 +83,7 @@ object UnifiedSuiteChainTest {
             testLegacyWrapperStripped()
             testDetachRestoresProviders()
             testLoadLinksPassthroughAndDedupe()
+            testAllSourcesOffSkipsScraping()
             testResolverParsing()
         } catch (t: Throwable) {
             failures.add("UNCAUGHT: ${t.javaClass.name}: ${t.message}")
@@ -192,6 +193,43 @@ object UnifiedSuiteChainTest {
             check("Wrapper delegates name", wrapper.name == "FastBase")
         } finally {
             TranslatorConfig.isEnabled = prevEnabled
+        }
+    }
+
+    private fun testAllSourcesOffSkipsScraping() {
+        println("\n>>> all subtitle sources off -> no scraping")
+        reset()
+        val prevAi = TranslatorConfig.isEnabled
+        val prevAnime = com.subtitlesuite.config.SuiteConfig.anime47SubtitlesEnabled
+        val prevKitsu = com.subtitlesuite.config.SuiteConfig.kitsunekkoEnabled
+        val prevStremio = com.subtitlesuite.config.SuiteConfig.stremioEnabled
+        TranslatorConfig.isEnabled = false
+        com.subtitlesuite.config.SuiteConfig.anime47SubtitlesEnabled = false
+        com.subtitlesuite.config.SuiteConfig.kitsunekkoEnabled = false
+        com.subtitlesuite.config.SuiteConfig.stremioEnabled = false
+        try {
+            val base = FakeProvider("FastBase", "https://fast.example")
+            val wrapper = SubtitleEnrichedMainAPI(base)
+            val subs = CopyOnWriteArrayList<String>()
+            val started = System.nanoTime()
+            val result = runBlocking {
+                wrapper.loadLinks(
+                    data = "Sousou no Frieren S01E02",
+                    isCasting = false,
+                    subtitleCallback = { subs.add(it.url) },
+                    callback = {}
+                )
+            }
+            val elapsedMs = (System.nanoTime() - started) / 1_000_000
+            check("loadLinks returns base result", result)
+            check("No source scrapers enabled", wrapper.enabledSourceNames().isEmpty(), wrapper.enabledSourceNames().toString())
+            check("Only the base provider's own subtitle", subs.all { it == "https://example.com/sub.srt" }, subs.toString())
+            check("Returns fast (< 2000ms)", elapsedMs < 2000, "${elapsedMs}ms")
+        } finally {
+            TranslatorConfig.isEnabled = prevAi
+            com.subtitlesuite.config.SuiteConfig.anime47SubtitlesEnabled = prevAnime
+            com.subtitlesuite.config.SuiteConfig.kitsunekkoEnabled = prevKitsu
+            com.subtitlesuite.config.SuiteConfig.stremioEnabled = prevStremio
         }
     }
 

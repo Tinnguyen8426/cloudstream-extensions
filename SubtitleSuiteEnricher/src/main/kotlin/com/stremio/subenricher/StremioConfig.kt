@@ -73,6 +73,11 @@ object StremioConfig {
             .toSet()
         StremioSubScraper.customAddonUrls = getCustomAddonsList()
         StremioSubScraper.isSubSenseEnabled = subsenseEnabled
+        StremioSubScraper.isKitsuEnabled = com.subtitlesuite.config.SuiteConfig.stremioKitsuEnabled
+        StremioSubScraper.isOpenSubtitlesEnabled = com.subtitlesuite.config.SuiteConfig.stremioOpenSubtitlesEnabled
+        if (!com.subtitlesuite.config.SuiteConfig.stremioCustomAddonsEnabled) {
+            StremioSubScraper.customAddonUrls = emptyList()
+        }
     }
 
     fun isLanguageAllowed(iso2or3: String): Boolean {

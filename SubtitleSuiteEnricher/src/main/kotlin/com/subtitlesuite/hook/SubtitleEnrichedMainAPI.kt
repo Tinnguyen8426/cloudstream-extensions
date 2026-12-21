@@ -245,7 +245,7 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
             val episode = desc.episode ?: 1
             val season = desc.season ?: 1
 
-            startSource("anime47") {
+            if (enabledSourceNames().contains("anime47")) startSource("anime47") {
                 Anime47Scraper.fetchSubtitlesForMedia(
                     rawTitle = desc.title,
                     targetEpisodeNum = desc.episode,
@@ -253,7 +253,7 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
                 ).map { track -> SubtitleFile(lang = track.label, url = track.url) }
             }
 
-            startSource("kitsunekko") {
+            if (enabledSourceNames().contains("kitsunekko")) startSource("kitsunekko") {
                 val ctx = TranslatorConfig.appContext ?: return@startSource emptyList()
                 KitsunekkoScraper.fetchSubtitles(
                     titles = titles,
@@ -262,7 +262,7 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
                 )
             }
 
-            startSource("stremio") {
+            if (enabledSourceNames().contains("stremio")) startSource("stremio") {
                 StremioSubScraper.fetchSubtitles(
                     title = desc.title,
                     episode = episode,
@@ -389,8 +389,19 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
         baseResult
     }
 
-    private fun parseEpisodeFromText(data: String): Int? {
-        return try {
+    /**
+     * Subtitle sources allowed by the user's switches, in launch order.
+     * Empty means no scraper may run at all.
+     */
+    fun enabledSourceNames(): List<String> {
+        val out = mutableListOf<String>()
+        if (com.subtitlesuite.config.SuiteConfig.anime47SubtitlesEnabled) out.add("anime47")
+        if (com.subtitlesuite.config.SuiteConfig.kitsunekkoEnabled) out.add("kitsunekko")
+        if (com.subtitlesuite.config.SuiteConfig.stremioEnabled) out.add("stremio")
+        return out
+    }
+
+    private fun parseEpisodeFromText(data: String): Int? {        return try {
             Regex("""(?::|/|ep|episode|\b)(\d{1,4})\b""", RegexOption.IGNORE_CASE)
                 .findAll(data)
                 .lastOrNull()

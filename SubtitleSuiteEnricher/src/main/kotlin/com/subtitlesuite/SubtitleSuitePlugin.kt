@@ -53,6 +53,10 @@ class SubtitleSuitePlugin : Plugin() {
             logW("Failed initializing TranslatorConfig: ${t.message}")
         }
 
+        try { com.subtitlesuite.config.SuiteConfig.init(appCtx) } catch (t: Throwable) {
+            logW("Failed initializing SuiteConfig: ${t.message}")
+        }
+
         try { StremioConfig.init(appCtx) } catch (t: Throwable) {
             logW("Failed initializing StremioConfig: ${t.message}")
         }
@@ -61,22 +65,28 @@ class SubtitleSuitePlugin : Plugin() {
             logW("Failed initializing Anime47Auth: ${t.message}")
         }
 
-        try { KitsunekkoScraper.init(appCtx) } catch (t: Throwable) {
-            logW("Failed initializing KitsunekkoScraper: ${t.message}")
+        if (com.subtitlesuite.config.SuiteConfig.kitsunekkoEnabled) {
+            try { KitsunekkoScraper.init(appCtx) } catch (t: Throwable) {
+                logW("Failed initializing KitsunekkoScraper: ${t.message}")
+            }
         }
 
-        try {
-            val aiPort = AITranslatorLocalServer.start(appCtx)
-            logI("AITranslatorLocalServer active on port: $aiPort")
-        } catch (t: Throwable) {
-            logW("Failed starting AITranslatorLocalServer: ${t.message}")
+        if (TranslatorConfig.isEnabled) {
+            try {
+                val aiPort = AITranslatorLocalServer.start(appCtx)
+                logI("AITranslatorLocalServer active on port: $aiPort")
+            } catch (t: Throwable) {
+                logW("Failed starting AITranslatorLocalServer: ${t.message}")
+            }
         }
 
-        try {
-            val kitsuPort = KitsunekkoLocalServer.start(appCtx)
-            logI("KitsunekkoLocalServer active on port: $kitsuPort")
-        } catch (t: Throwable) {
-            logW("Failed starting KitsunekkoLocalServer: ${t.message}")
+        if (com.subtitlesuite.config.SuiteConfig.kitsunekkoEnabled) {
+            try {
+                val kitsuPort = KitsunekkoLocalServer.start(appCtx)
+                logI("KitsunekkoLocalServer active on port: $kitsuPort")
+            } catch (t: Throwable) {
+                logW("Failed starting KitsunekkoLocalServer: ${t.message}")
+            }
         }
 
         try {
@@ -89,10 +99,12 @@ class SubtitleSuitePlugin : Plugin() {
             SuiteSettingsDialog.show(activityContext)
         }
 
-        try {
-            UnifiedSubtitleHook.attach(appCtx)
-        } catch (t: Throwable) {
-            logW("Failed attaching UnifiedSubtitleHook: ${t.message}")
+        if (com.subtitlesuite.config.SuiteConfig.anySubtitleSourceEnabled() || TranslatorConfig.isEnabled) {
+            try {
+                UnifiedSubtitleHook.attach(appCtx)
+            } catch (t: Throwable) {
+                logW("Failed attaching UnifiedSubtitleHook: ${t.message}")
+            }
         }
 
         if (TranslatorConfig.isEnabled) {
