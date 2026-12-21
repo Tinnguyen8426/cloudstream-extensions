@@ -18,8 +18,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * 3. Exact boundary condition testing for recursive pruning:
  *    - Fresh tmp_ files (< 5 min)
  *    - Stale tmp_ files (> 5 min)
- *    - Active chunk folders (< 24 hr)
- *    - Abandoned chunk folders (> 24 hr)
+ *    - Active chunk folders (< 7 days)
+ *    - Abandoned chunk folders (> 7 days)
  *    - 30-day TTL expiration
  *    - Count-based LRU eviction (250 files down to 200)
  *    - Byte-based LRU eviction (60MB down to 50MB)
@@ -322,7 +322,7 @@ object Phase2CacheAdversarialStressTest {
             setLastModified(now - 86_400_000L)
         }
 
-        // 4.3 Active chunk folders: modified 10m ago, 23h ago (< 24h threshold)
+        // 4.3 Active chunk folders: modified 10m ago, 23h ago (< 7-day threshold)
         val activeChunk1 = File(chunksDir, "active_chunk_10m").apply {
             mkdirs()
             File(this, "chunk_0001.json").writeText("{}")
@@ -334,16 +334,16 @@ object Phase2CacheAdversarialStressTest {
             setLastModified(now - 23L * 3600_000L)
         }
 
-        // 4.4 Abandoned chunk folders: modified 24h10m ago, 48h ago (> 24h threshold)
-        val abandonedChunk1 = File(chunksDir, "abandoned_chunk_24h10m").apply {
+        // 4.4 Abandoned chunk folders: modified 7d10m ago, 8d ago (> 7-day resume threshold)
+        val abandonedChunk1 = File(chunksDir, "abandoned_chunk_7d10m").apply {
             mkdirs()
             File(this, "chunk_0001.json").writeText("{}")
-            setLastModified(now - 24L * 3600_000L - 600_000L)
+            setLastModified(now - 7L * 24 * 3600_000L - 600_000L)
         }
-        val abandonedChunk2 = File(chunksDir, "abandoned_chunk_48h").apply {
+        val abandonedChunk2 = File(chunksDir, "abandoned_chunk_8d").apply {
             mkdirs()
             File(this, "chunk_0001.json").writeText("{}")
-            setLastModified(now - 48L * 3600_000L)
+            setLastModified(now - 8L * 24 * 3600_000L)
         }
 
         // 4.5 30-day TTL: files 29 days old vs files 31 days old
@@ -371,8 +371,8 @@ object Phase2CacheAdversarialStressTest {
         assertTest("Active chunk folder (10m) preserved", activeChunk1.exists())
         assertTest("Active chunk folder (23h) preserved", activeChunk2.exists())
 
-        assertTest("Abandoned chunk folder (24h10m) recursively purged", !abandonedChunk1.exists())
-        assertTest("Abandoned chunk folder (48h) recursively purged", !abandonedChunk2.exists())
+        assertTest("Abandoned chunk folder (7d10m) recursively purged", !abandonedChunk1.exists())
+        assertTest("Abandoned chunk folder (8d) recursively purged", !abandonedChunk2.exists())
 
         assertTest("File within 30-day TTL (29d) preserved", fileFreshTtl.exists())
         assertTest("File exceeding 30-day TTL (31d) purged", !fileExpiredTtl.exists())

@@ -5,7 +5,8 @@ import subprocess
 
 def run():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    kbin = os.path.join(root, "SubtitleSuiteEnricher", ".build_cache", "kotlinc-2.1.0", "bin", "kotlinc.bat")
+    kbin = os.path.join(root, "SubtitleSuiteEnricher", ".build_cache", "kotlinc-2.1.0", "bin",
+                        "kotlinc.bat" if os.name == "nt" else "kotlinc")
     
     cp_jars = [
         os.path.join(root, "SubtitleSuiteEnricher", ".build_cache", "android.jar"),
@@ -16,12 +17,14 @@ def run():
         os.path.join(root, "SubtitleSuiteEnricher", ".build_cache", "kotlinc-2.1.0", "lib", "kotlin-stdlib.jar"),
         os.path.join(root, "SubtitleSuiteEnricher", ".build_cache", "kotlinc-2.1.0", "lib", "kotlin-reflect.jar"),
     ]
-    cp_str = ";".join(cp_jars)
+    pathsep = os.pathsep
+    cp_str = pathsep.join(cp_jars)
     out_dir = os.path.join(root, "tests", "build", "m6_1_cache_stress")
     os.makedirs(out_dir, exist_ok=True)
     
     src_files = [
         os.path.join(root, "SubtitleSuiteEnricher", "src", "main", "kotlin", "com", "lagradost", "cloudstream3", "subtitles", "ai", "cache", "SubtitleCacheManager.kt"),
+        os.path.join(root, "SubtitleSuiteEnricher", "src", "main", "kotlin", "com", "lagradost", "cloudstream3", "subtitles", "ai", "config", "TranslatorConfig.kt"),
         os.path.join(root, "tests", "src", "Phase2CacheAdversarialStressTest.kt"),
     ]
     src_str = " ".join(f'"{f}"' for f in src_files)
@@ -35,7 +38,7 @@ def run():
     print("[+] Compilation succeeded.")
     
     print("[*] Executing tests.adversarial.Phase2CacheAdversarialStressTest on JVM...")
-    run_cp = ";".join([out_dir] + cp_jars)
+    run_cp = pathsep.join([out_dir] + cp_jars)
     java_cmd = f'java -Dfile.encoding=UTF-8 -cp "{run_cp}" tests.adversarial.Phase2CacheAdversarialStressTest'
     res_run = subprocess.run(java_cmd, shell=True)
     if res_run.returncode != 0:

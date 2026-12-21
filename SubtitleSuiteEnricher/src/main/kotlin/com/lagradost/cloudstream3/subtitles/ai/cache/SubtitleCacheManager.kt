@@ -55,7 +55,7 @@ object SubtitleCacheManager {
     @Volatile
     var customBaseDir: File? = null
 
-    private val mapper: ObjectMapper by lazy { com.subtitlesuite.util.AiJson.mapper }
+    private val mapper: ObjectMapper by lazy { ObjectMapper().registerKotlinModule() }
 
     // =========================================================================
     // Directory Resolvers
