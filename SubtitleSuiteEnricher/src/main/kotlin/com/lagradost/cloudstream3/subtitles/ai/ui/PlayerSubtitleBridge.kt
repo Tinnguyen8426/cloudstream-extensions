@@ -437,8 +437,40 @@ object PlayerSubtitleBridge {
         }
     }
 
-    private val VERIFY_ATTEMPTS_MS = longArrayOf(1200L, 2500L, 4500L, 7000L, 10000L, 14000L)
-    private val recentReloads = ConcurrentHashMap<String, Long>()
+    private val VERIFY_ATTEMPTS_MS = longArrayOf(1200L, 2500L, 4500L, 7000L)
+    private const val MAX_RECENT_RELOADS = 32
+    private val recentReloads = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, Long>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?): Boolean =
+                size > MAX_RECENT_RELOADS
+        }
+    )
+
+    @Volatile private var bootGuardUntilMs: Long = 0L
+
+    /**
+     * Marks the player boot window: no reload may happen until it elapses.
+     * Called at the loadLinks -> player handoff.
+     */
+    fun markPlayerBootWindow(guardMs: Long) {
+        val until = System.currentTimeMillis() + guardMs.coerceAtLeast(0L)
+        if (until > bootGuardUntilMs) bootGuardUntilMs = until
+    }
+
+    fun bootGuardActive(): Boolean = System.currentTimeMillis() < bootGuardUntilMs
+
+    /** True when auto-switch is disabled or the player is still booting. */
+    fun shouldSkipReload(url: String): Boolean {
+        val now = System.currentTimeMillis()
+        val last = recentReloads[url]
+        val recent = last != null && now - last < 45_000L
+        return !com.subtitlesuite.config.LowRamPolicy.shouldReloadPlayer(
+            nowMs = now,
+            bootGuardUntilMs = bootGuardUntilMs,
+            autoSwitchEnabled = com.subtitlesuite.config.SuiteConfig.autoSwitchToAiTrackEnabled,
+            recentlyReloaded = recent
+        )
+    }
 
     /**
      * Mirrors CloudStream's own GeneratorPlayer.addAndSelectSubtitles flow:
@@ -480,6 +512,14 @@ object PlayerSubtitleBridge {
                     return@runOnMain
                 }
 
+                if (shouldSkipReload(subFile.url)) {
+                    // Track is in the list already; preferring/reloading now would
+                    // tear down a booting player. Retry once after the guard.
+                    val waited = try { preferDeferred(subFile) } catch (_: Throwable) { false }
+                    logI("Reload suppressed for '${subFile.lang}' (boot/auto-switch/recent); deferred=$waited")
+                    return@runOnMain
+                }
+
                 val catalog = buildCatalog(vm, subtitleData)
                 val catalogSet = invokeOne(player, "setActiveSubtitles", catalog)
                 logI("setActiveSubtitles(${catalog.size}): ok=${catalogSet.ok} ${catalogSet.detail}")
@@ -508,7 +548,6 @@ object PlayerSubtitleBridge {
                     scheduleVerify(subFile, 0)
                     return@runOnMain
                 }
-
                 val activity = (fragment?.let { invokeNoArg(it, "getActivity").value }) as? Activity
                     ?: currentActivity()
                 if (activity == null) {
@@ -525,6 +564,19 @@ object PlayerSubtitleBridge {
             } catch (t: Throwable) {
                 logW("addAndPrefer failed for '${subFile.lang}': ${t.message}")
             }
+        }
+    }
+
+    private fun preferDeferred(subFile: SubtitleFile): Boolean {
+        val delayMs = (bootGuardUntilMs - System.currentTimeMillis()).coerceAtLeast(0L)
+        if (delayMs <= 0L || !com.subtitlesuite.config.SuiteConfig.autoSwitchToAiTrackEnabled) return false
+        try {
+            Handler(Looper.getMainLooper()).postDelayed({
+                try { addAndPrefer(subFile) } catch (_: Throwable) {}
+            }, delayMs + 500L)
+            return true
+        } catch (_: Throwable) {
+            return false
         }
     }
 
@@ -572,6 +624,10 @@ object PlayerSubtitleBridge {
         }
         val delayMs = VERIFY_ATTEMPTS_MS[attempt]
         val action = Runnable {
+            if (bootGuardActive()) {
+                logI("verify #${attempt + 1}: player boot guard active; stopping verify for '${subFile.lang}'")
+                return@Runnable
+            }
             try {
                 val scan = scanPlayerFragment(false)
                 val player = playerOf(scan.fragment)

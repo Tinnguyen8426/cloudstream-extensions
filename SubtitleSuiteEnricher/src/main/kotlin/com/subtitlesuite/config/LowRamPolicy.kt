@@ -65,6 +65,24 @@ object LowRamPolicy {
     fun profileFor(liteMode: Boolean): RuntimeProfile = if (liteMode) LITE else STRONG
 
     /**
+     * Single decision point for tearing down and rebuilding the media pipeline.
+     * A reload during player boot (or against the user's wishes, or too soon
+     * after the previous one) is exactly what turns "subtitle arrives" into a
+     * black screen on a weak TV.
+     */
+    fun shouldReloadPlayer(
+        nowMs: Long,
+        bootGuardUntilMs: Long,
+        autoSwitchEnabled: Boolean,
+        recentlyReloaded: Boolean
+    ): Boolean {
+        if (!autoSwitchEnabled) return false
+        if (nowMs < bootGuardUntilMs) return false
+        if (recentlyReloaded) return false
+        return true
+    }
+
+    /**
      * Suggests lite mode for genuinely constrained devices: Android's own low-RAM
      * flag, a small memory class, or a small heap ceiling.
      */

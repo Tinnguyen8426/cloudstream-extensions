@@ -138,6 +138,15 @@ private fun testOomGuardReturnsNull() {
     check("non-OOM throwable rethrown", rethrown)
 }
 
+private fun testShouldReloadPlayer() {
+    println("\n>>> testShouldReloadPlayer")
+    check("normal -> reload", LowRamPolicy.shouldReloadPlayer(nowMs = 20_000, bootGuardUntilMs = 10_000, autoSwitchEnabled = true, recentlyReloaded = false))
+    check("boot guard active -> no reload", !LowRamPolicy.shouldReloadPlayer(nowMs = 8_000, bootGuardUntilMs = 10_000, autoSwitchEnabled = true, recentlyReloaded = false))
+    check("auto switch off -> no reload", !LowRamPolicy.shouldReloadPlayer(nowMs = 20_000, bootGuardUntilMs = 10_000, autoSwitchEnabled = false, recentlyReloaded = false))
+    check("recently reloaded -> no reload", !LowRamPolicy.shouldReloadPlayer(nowMs = 20_000, bootGuardUntilMs = 10_000, autoSwitchEnabled = true, recentlyReloaded = true))
+    check("guard boundary is exclusive", LowRamPolicy.shouldReloadPlayer(nowMs = 10_000, bootGuardUntilMs = 10_000, autoSwitchEnabled = true, recentlyReloaded = false))
+}
+
 fun main() {
     println("=== Suite Switches & Low-RAM Tests ===")
     try {
@@ -149,6 +158,7 @@ fun main() {
         testBoundedReadsCaps()
         testBoundedReadsEmpty()
         testOomGuardReturnsNull()
+        testShouldReloadPlayer()
     } catch (t: Throwable) {
         failures.add("UNCAUGHT: ${t.javaClass.name}: ${t.message}")
         failed++
