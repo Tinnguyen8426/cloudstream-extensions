@@ -223,15 +223,22 @@ object SubtitleCacheManager {
             if (!replaced) {
                 try {
                     java.io.RandomAccessFile(destFile, "rw").use { raf ->
-                        val bytes = tempFile.readBytes()
-                        raf.seek(0)
-                        raf.write(bytes)
-                        raf.setLength(bytes.size.toLong())
+                        tempFile.inputStream().use { input ->
+                            val buf = ByteArray(8 * 1024)
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                raf.write(buf, 0, n)
+                            }
+                        }
+                        raf.setLength(tempFile.length())
                     }
                     replaced = true
                 } catch (_: Throwable) {
                     try {
-                        destFile.writeBytes(tempFile.readBytes())
+                        tempFile.inputStream().use { input ->
+                            destFile.outputStream().use { output -> input.copyTo(output, 8 * 1024) }
+                        }
                         replaced = true
                     } catch (_: Throwable) {}
                 }

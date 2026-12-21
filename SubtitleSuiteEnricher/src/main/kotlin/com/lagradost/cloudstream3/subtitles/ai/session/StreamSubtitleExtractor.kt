@@ -441,7 +441,18 @@ object StreamSubtitleExtractor {
             override fun onResponse(call: Call, response: Response) {
                 try {
                     val body = response.use { resp ->
-                        if (resp.isSuccessful) resp.body?.string() else null
+                        if (resp.isSuccessful) {
+                            resp.body?.let { b ->
+                                val cap = com.subtitlesuite.config.LowRamPolicy
+                                    .profileFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
+                                    .maxSubtitleBytes
+                                val declared = b.contentLength()
+                                if (declared > cap) {
+                                    logW(TAG, "Manifest ${declared}B exceeds cap ${cap}B; truncating read")
+                                }
+                                String(com.subtitlesuite.util.BoundedReads.readAtMost(b.byteStream(), cap), Charsets.UTF_8)
+                            }
+                        } else null
                     }
                     if (completed.compareAndSet(false, true) && cont.isActive) {
                         cont.resume(body)

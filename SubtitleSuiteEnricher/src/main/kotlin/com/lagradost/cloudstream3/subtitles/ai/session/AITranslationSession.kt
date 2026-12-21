@@ -2081,7 +2081,18 @@ class AITranslationSession(
             override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
                 try {
                     val result = response.use { resp ->
-                        val bytes = if (resp.isSuccessful) resp.body?.bytes() else null
+                        val bytes = if (resp.isSuccessful) {
+                            resp.body?.let { body ->
+                                val declared = body.contentLength()
+                                val cap = com.subtitlesuite.config.LowRamPolicy
+                                    .profileFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
+                                    .maxSubtitleBytes
+                                if (declared > cap) {
+                                    System.err.println("[AITranslationSession] body ${declared}B exceeds cap ${cap}B; truncating read")
+                                }
+                                com.subtitlesuite.util.BoundedReads.readAtMost(body.byteStream(), cap)
+                            }
+                        } else null
                         Pair(resp.code, bytes)
                     }
                     if (completed.compareAndSet(false, true) && cont.isActive) {
@@ -2099,6 +2110,14 @@ class AITranslationSession(
             }
         })
     }
+
+    /**
+     * Cap for a single subtitle/manifest payload, from the active RAM profile.
+     */
+    private fun subtitleByteCap(): Int =
+        com.subtitlesuite.config.LowRamPolicy
+            .profileFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
+            .maxSubtitleBytes
 
     /**
      * Ingests subtitle bytes from HTTP/HTTPS, loopback, or file URIs.
@@ -2167,7 +2186,9 @@ class AITranslationSession(
                     }
                     val code = connection.responseCode
                     if (code in 200..299) {
-                        connection.inputStream.use { it.readBytes() }
+                        connection.inputStream.use {
+                            com.subtitlesuite.util.BoundedReads.readAtMost(it, subtitleByteCap())
+                        }
                     } else {
                         logW(TAG, "HttpURLConnection error HTTP $code ${connection.responseMessage} fetching subtitle from $url")
                         null
@@ -2175,7 +2196,7 @@ class AITranslationSession(
                 }
             } else if (url.startsWith("file://")) {
                 try {
-                    File(URI(url)).readBytes()
+                    com.subtitlesuite.util.BoundedReads.readAtMost(File(URI(url)), subtitleByteCap())
                 } catch (_: Throwable) {
                     val decoded = try {
                         java.net.URLDecoder.decode(url.removePrefix("file://"), "UTF-8")
@@ -2184,7 +2205,7 @@ class AITranslationSession(
                     }
                     val cleanPath = decoded.replace('/', File.separatorChar)
                     val f = File(cleanPath)
-                    if (f.exists()) f.readBytes() else null
+                    if (f.exists()) com.subtitlesuite.util.BoundedReads.readAtMost(f, subtitleByteCap()) else null
                 }
             } else if (url.startsWith("content://")) {
                 try {
@@ -2192,7 +2213,9 @@ class AITranslationSession(
                         com.lagradost.cloudstream3.CloudStreamApp.Companion.context
                     } catch (_: Throwable) { null }
                     val uri = android.net.Uri.parse(url)
-                    effectiveCtx?.contentResolver?.openInputStream(uri)?.use { it.readBytes() }
+                    effectiveCtx?.contentResolver?.openInputStream(uri)?.use {
+                        com.subtitlesuite.util.BoundedReads.readAtMost(it, subtitleByteCap())
+                    }
                 } catch (e: Throwable) {
                     logW(TAG, "Failed reading content URI $url: ${e.message}")
                     null
@@ -2215,7 +2238,7 @@ class AITranslationSession(
                 }
             } else {
                 val f = File(url)
-                if (f.exists()) f.readBytes() else null
+                if (f.exists()) com.subtitlesuite.util.BoundedReads.readAtMost(f, subtitleByteCap()) else null
             }
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
@@ -2254,7 +2277,7 @@ class AITranslationSession(
                     while (entry != null) {
                         val name = entry.name.lowercase(Locale.ROOT)
                         if (!entry.isDirectory && (name.endsWith(".srt") || name.endsWith(".vtt") || name.endsWith(".ass") || name.endsWith(".ssa") || name.endsWith(".txt"))) {
-                            actualBytes = zipIn.readBytes()
+                            actualBytes = com.subtitlesuite.util.BoundedReads.readAtMost(zipIn, subtitleByteCap())
                             break
                         }
                         entry = zipIn.nextEntry
@@ -2269,7 +2292,7 @@ class AITranslationSession(
         if (actualBytes.size >= 2 && actualBytes[0] == 0x1F.toByte() && actualBytes[1] == 0x8B.toByte()) {
             try {
                 GZIPInputStream(ByteArrayInputStream(actualBytes)).use { gzipIn ->
-                    actualBytes = gzipIn.readBytes()
+                    actualBytes = com.subtitlesuite.util.BoundedReads.readAtMost(gzipIn, subtitleByteCap())
                 }
             } catch (e: Throwable) {
                 logW(TAG, "Failed to decompress suspected GZIP subtitle stream: ${e.message}")

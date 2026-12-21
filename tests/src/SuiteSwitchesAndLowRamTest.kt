@@ -1,6 +1,9 @@
 package tests.suite
 
 import com.subtitlesuite.config.LowRamPolicy
+import com.subtitlesuite.config.SuiteConfig
+import com.subtitlesuite.util.BoundedReads
+import java.io.ByteArrayInputStream
 
 private var passed = 0
 private var failed = 0
@@ -62,12 +65,67 @@ private fun testSuggestLiteMode() {
     check("strong device is fine", !LowRamPolicy.shouldSuggestLiteMode(false, 512, 512))
 }
 
+private fun testBoundedReadsCaps() {
+    println("\n>>> testBoundedReadsCaps")
+    val big = ByteArray(10 * 1024 * 1024) { (it % 251).toByte() }
+    val capped = BoundedReads.readAtMost(ByteArrayInputStream(big), maxBytes = 1024 * 1024)
+    check("caps at 1MB", capped.size == 1024 * 1024, capped.size.toString())
+    check("preserves prefix", capped[0] == big[0] && capped[capped.size - 1] == big[capped.size - 1])
+
+    val small = ByteArray(500) { it.toByte() }
+    val whole = BoundedReads.readAtMost(ByteArrayInputStream(small), maxBytes = 1024 * 1024)
+    check("small stream returned whole", whole.contentEquals(small), whole.size.toString())
+}
+
+private fun testBoundedReadsEmpty() {
+    println("\n>>> testBoundedReadsEmpty")
+    check("empty stream", BoundedReads.readAtMost(ByteArrayInputStream(ByteArray(0))).isEmpty())
+}
+
+private fun testSuiteConfigDefaults() {
+    println("\n>>> testSuiteConfigDefaults")
+    check("anime47 default on", SuiteConfig.anime47SubtitlesEnabled)
+    check("kitsunekko default on", SuiteConfig.kitsunekkoEnabled)
+    check("stremio default on", SuiteConfig.stremioEnabled)
+    check("kitsu default on", SuiteConfig.stremioKitsuEnabled)
+    check("opensubtitles default on", SuiteConfig.stremioOpenSubtitlesEnabled)
+    check("custom addons default on", SuiteConfig.stremioCustomAddonsEnabled)
+    check("auto switch default on", SuiteConfig.autoSwitchToAiTrackEnabled)
+    check("fallback discovery default on", SuiteConfig.fallbackDiscoveryEnabled)
+    check("lite mode default off", !SuiteConfig.liteModeEnabled)
+    check("diagnostics default off", !SuiteConfig.diagnosticsEnabled)
+}
+
+private fun testAnySubtitleSourceEnabled() {
+    println("\n>>> testAnySubtitleSourceEnabled")
+    val saved = listOf(
+        SuiteConfig.anime47SubtitlesEnabled, SuiteConfig.kitsunekkoEnabled, SuiteConfig.stremioEnabled
+    )
+    try {
+        SuiteConfig.anime47SubtitlesEnabled = false
+        SuiteConfig.kitsunekkoEnabled = false
+        SuiteConfig.stremioEnabled = false
+        check("all off -> none enabled", !SuiteConfig.anySubtitleSourceEnabled())
+        SuiteConfig.stremioEnabled = true
+        check("stremio on -> enabled", SuiteConfig.anySubtitleSourceEnabled())
+    } finally {
+        SuiteConfig.anime47SubtitlesEnabled = saved[0]
+        SuiteConfig.kitsunekkoEnabled = saved[1]
+        SuiteConfig.stremioEnabled = saved[2]
+    }
+    check("restored defaults enabled", SuiteConfig.anySubtitleSourceEnabled())
+}
+
 fun main() {
     println("=== Suite Switches & Low-RAM Tests ===")
     try {
         testProfileStrongDefaults()
         testProfileLite()
         testSuggestLiteMode()
+        testSuiteConfigDefaults()
+        testAnySubtitleSourceEnabled()
+        testBoundedReadsCaps()
+        testBoundedReadsEmpty()
     } catch (t: Throwable) {
         failures.add("UNCAUGHT: ${t.javaClass.name}: ${t.message}")
         failed++
