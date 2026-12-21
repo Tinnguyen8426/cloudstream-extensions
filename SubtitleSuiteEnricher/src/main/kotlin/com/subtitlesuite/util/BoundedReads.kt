@@ -44,3 +44,22 @@ object BoundedReads {
         }
     }
 }
+
+/**
+ * Contains an [OutOfMemoryError] to one subtitle-pipeline operation: runs
+ * [cleanup] (drop caches, close handles), logs once, and returns null so video
+ * playback continues. Non-OOM throwables propagate unchanged.
+ */
+object OomGuarded {
+    inline fun <T> run(cleanup: () -> Unit = {}, block: () -> T): T? {
+        return try {
+            block()
+        } catch (oom: OutOfMemoryError) {
+            try { cleanup() } catch (_: Throwable) {}
+            try {
+                System.err.println("[OomGuarded] OutOfMemoryError contained: ${oom.message}")
+            } catch (_: Throwable) {}
+            null
+        }
+    }
+}

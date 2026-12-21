@@ -1148,8 +1148,13 @@ class AITranslationSession(
             }
             if (!isActive || isCancelled) return@withContext
 
-            // Step 2: Multi-charset normalization
-            val rawContent = decodeSubtitleText(rawBytes)
+            // Step 2: Multi-charset normalization (OOM contained: a huge/inflated
+            // payload must never kill the player process).
+            val rawContent = com.subtitlesuite.util.OomGuarded.run() { decodeSubtitleText(rawBytes) } ?: run {
+                logE(TAG, "Out of memory while decoding subtitle from: ${candidate.url}")
+                onCandidateFailed(candidate, "[AI Translator] Lỗi: Phụ đề quá lớn cho thiết bị này.")
+                return@withContext
+            }
             if (rawContent.isBlank()) {
                 if (aliasServed) {
                     logW(TAG, "Decoded subtitle content is blank; keeping persisted translation only.")

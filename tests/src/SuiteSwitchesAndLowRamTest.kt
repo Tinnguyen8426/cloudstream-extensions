@@ -3,6 +3,7 @@ package tests.suite
 import com.subtitlesuite.config.LowRamPolicy
 import com.subtitlesuite.config.SuiteConfig
 import com.subtitlesuite.util.BoundedReads
+import com.subtitlesuite.util.OomGuarded
 import java.io.ByteArrayInputStream
 
 private var passed = 0
@@ -116,6 +117,27 @@ private fun testAnySubtitleSourceEnabled() {
     check("restored defaults enabled", SuiteConfig.anySubtitleSourceEnabled())
 }
 
+private fun testOomGuardReturnsNull() {
+    println("\n>>> testOomGuardReturnsNull")
+    var cleanupRan = false
+    val result: String? = OomGuarded.run(cleanup = { cleanupRan = true }) {
+        throw OutOfMemoryError("simulated")
+    }
+    check("OOM -> null", result == null, result.toString())
+    check("cleanup ran", cleanupRan)
+
+    val ok = OomGuarded.run(cleanup = {}) { "value" }
+    check("normal value passes through", ok == "value", ok.toString())
+
+    var rethrown = false
+    try {
+        OomGuarded.run(cleanup = {}) { throw IllegalStateException("boom") }
+    } catch (_: IllegalStateException) {
+        rethrown = true
+    }
+    check("non-OOM throwable rethrown", rethrown)
+}
+
 fun main() {
     println("=== Suite Switches & Low-RAM Tests ===")
     try {
@@ -126,6 +148,7 @@ fun main() {
         testAnySubtitleSourceEnabled()
         testBoundedReadsCaps()
         testBoundedReadsEmpty()
+        testOomGuardReturnsNull()
     } catch (t: Throwable) {
         failures.add("UNCAUGHT: ${t.javaClass.name}: ${t.message}")
         failed++
