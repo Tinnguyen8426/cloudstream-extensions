@@ -28,7 +28,7 @@ fun testBuildSearchQueries() {
     assertTrue("every query <= 100 chars", q.all { it.length <= 100 })
     assertTrue("no duplicates", q.size == q.distinct().size)
     assertTrue("last query has 2 words", q.last().trim().split(Regex("\\s+")).size == 2)
-    assertTrue("first query is a prefix of the original", long.startsWith(q.first().trim()))
+    assertTrue("first query keeps the leading words", q.first().startsWith("Mezametara Saikyou Soubi"))
 
     assertEquals("short title kept as-is", listOf("Frieren"), Anime47Matcher.buildSearchQueries("Frieren"))
     assertTrue("blank title yields empty list", Anime47Matcher.buildSearchQueries("   ").isEmpty())
@@ -38,6 +38,10 @@ fun testBuildSearchQueries() {
 
     val limited = Anime47Matcher.buildSearchQueries(long, maxQueries = 2)
     assertTrue("custom maxQueries respected", limited.size <= 2)
+
+    val punct = Anime47Matcher.buildSearchQueries("Magical★Explorer: Eroge no Yuujin Chara ni Tensei")
+    assertTrue("punctuation never sticks to words", punct.none { q -> q.any { it == ':' || it == '★' || it == '-' || it == ',' } })
+    assertTrue("all queries are token clean", punct.all { q -> q.split(" ").all { w -> w.all { c -> c.isLetterOrDigit() } } })
 }
 
 fun testRankSearchResults() {

@@ -108,7 +108,12 @@ object Anime47Matcher {
      * characters) and returning at most [maxQueries] distinct queries.
      */
     fun buildSearchQueries(title: String, maxLen: Int = 100, maxQueries: Int = 5): List<String> {
-        val words = title.trim().split(Regex("""\s+""")).filter { it.isNotBlank() }
+        // The API matches whole words, so punctuation glued to words (":" in "Explorer:",
+        // "-" inside "Uchuusen-mochi") makes those tokens miss. Split on every non-letter/digit.
+        val words = title.trim()
+            .replace(Regex("""[^\p{L}\p{Nd}]+"""), " ")
+            .split(Regex("""\s+"""))
+            .filter { it.isNotBlank() }
         if (words.isEmpty()) return emptyList()
 
         fun fit(wordCount: Int): String {
