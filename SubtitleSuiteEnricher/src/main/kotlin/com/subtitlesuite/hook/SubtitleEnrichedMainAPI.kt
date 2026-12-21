@@ -231,7 +231,11 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
             if (!flag.compareAndSet(false, true)) return
             val job = sourceScope.launch {
                 try {
-                    val tracks = block()
+                    val timeoutMs = com.subtitlesuite.config.LowRamPolicy.sourceTimeoutMs(scrapeBudgetMs())
+                    val tracks = withTimeoutOrNull(timeoutMs) { block() } ?: run {
+                        logW(TAG, "Source '$sourceName' timed out after ${timeoutMs}ms for '$providerName'")
+                        emptyList()
+                    }
                     for (track in tracks) {
                         emitSubtitle(track)
                     }

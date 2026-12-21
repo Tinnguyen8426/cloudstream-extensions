@@ -215,6 +215,13 @@ private fun testDecodeStageOrder() {
     check("handoff done before gate", stages.indexOf("handoff:done") < stages.indexOf("gate:open"))
 }
 
+private fun testSourceTimeout() {
+    println("\n>>> testSourceTimeout")
+    check("strong = budget", com.subtitlesuite.config.LowRamPolicy.sourceTimeoutMs(4500L) == 4500L)
+    check("lite = budget", com.subtitlesuite.config.LowRamPolicy.sourceTimeoutMs(2000L) == 2000L)
+    check("never negative", com.subtitlesuite.config.LowRamPolicy.sourceTimeoutMs(-5L) == 0L)
+}
+
 private fun testShouldPollManualButton() {
     println("\n>>> testShouldPollManualButton")
     check("strong always polls", com.subtitlesuite.config.LowRamPolicy.shouldPollManualButton(liteMode = false, bootGuardActive = true, playerActive = false))
@@ -322,6 +329,7 @@ fun main() {
         testWatchdogVerdict()
         testShouldDeferEmission()
         testShouldPollManualButton()
+        testSourceTimeout()
     } catch (t: Throwable) {
         failures.add("UNCAUGHT: ${t.javaClass.name}: ${t.message}")
         failed++

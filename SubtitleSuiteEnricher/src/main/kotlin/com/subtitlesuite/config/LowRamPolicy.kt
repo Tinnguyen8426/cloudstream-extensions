@@ -128,6 +128,14 @@ object LowRamPolicy {
     }
 
     /**
+     * Hard timeout for one subtitle source. Each source may use at most the
+     * whole scrape budget; the outer join in loadLinks still caps the total, so a
+     * hung network call can never outlive the budget (observed: 11.7 s against a
+     * 4.5 s budget).
+     */
+    fun sourceTimeoutMs(scrapeBudgetMs: Long): Long = scrapeBudgetMs.coerceAtLeast(0L)
+
+    /**
      * Whether the manual-translation-button poller may run a tick. Strong devices
      * keep the old always-on cadence; lite devices wait until the player has
      * finished booting and is actually active, so no fragment scan / view touch
