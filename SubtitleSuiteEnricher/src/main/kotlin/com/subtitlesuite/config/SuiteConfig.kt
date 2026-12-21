@@ -23,6 +23,7 @@ object SuiteConfig {
     private const val KEY_FALLBACK = "fallback_discovery_enabled"
     private const val KEY_LITE = "lite_mode_enabled"
     private const val KEY_DIAGNOSTICS = "diagnostics_enabled"
+    private const val KEY_DEFER_EMISSION = "defer_subtitle_emission_enabled"
 
     @Volatile var anime47SubtitlesEnabled: Boolean = true
     @Volatile var kitsunekkoEnabled: Boolean = true
@@ -34,6 +35,7 @@ object SuiteConfig {
     @Volatile var fallbackDiscoveryEnabled: Boolean = true
     @Volatile var liteModeEnabled: Boolean = false
     @Volatile var diagnosticsEnabled: Boolean = false
+    @Volatile var deferSubtitleEmissionEnabled: Boolean = true
 
     /**
      * Loads persisted switches. When lite mode was never chosen, it is
@@ -50,6 +52,7 @@ object SuiteConfig {
         autoSwitchToAiTrackEnabled = prefs.getBoolean(KEY_AUTO_SWITCH, true)
         fallbackDiscoveryEnabled = prefs.getBoolean(KEY_FALLBACK, true)
         diagnosticsEnabled = prefs.getBoolean(KEY_DIAGNOSTICS, false)
+        deferSubtitleEmissionEnabled = prefs.getBoolean(KEY_DEFER_EMISSION, true)
         liteModeEnabled = if (prefs.contains(KEY_LITE)) {
             prefs.getBoolean(KEY_LITE, false)
         } else {
@@ -83,6 +86,7 @@ object SuiteConfig {
             putBoolean(KEY_FALLBACK, fallbackDiscoveryEnabled)
             putBoolean(KEY_LITE, liteModeEnabled)
             putBoolean(KEY_DIAGNOSTICS, diagnosticsEnabled)
+            putBoolean(KEY_DEFER_EMISSION, deferSubtitleEmissionEnabled)
             apply()
         }
     }

@@ -51,6 +51,7 @@ object SuiteSwitchesDialog {
             Toggle("Tự chuyển sang bản dịch AI", "Tắt để không reload player", { SuiteConfig.autoSwitchToAiTrackEnabled }) { SuiteConfig.autoSwitchToAiTrackEnabled = it },
             Toggle("Tự dò phụ đề dự phòng", "Quét manifest/HLS khi không thấy phụ đề", { SuiteConfig.fallbackDiscoveryEnabled }) { SuiteConfig.fallbackDiscoveryEnabled = it },
             Toggle("Chế độ nhẹ cho TV yếu", "Giảm RAM, CPU, băng thông", { SuiteConfig.liteModeEnabled }) { SuiteConfig.liteModeEnabled = it },
+            Toggle("Hoãn phụ đề tới khi player sẵn sàng", "Tránh thêm track đúng lúc player đang khởi động", { SuiteConfig.deferSubtitleEmissionEnabled }) { SuiteConfig.deferSubtitleEmissionEnabled = it },
             Toggle("Ghi chẩn đoán", "Lưu mốc cuối cùng để xem khi bị văng", { SuiteConfig.diagnosticsEnabled }) { SuiteConfig.diagnosticsEnabled = it }
         )
 

@@ -46,6 +46,7 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
     companion object {
         private const val TAG = "SubtitleEnrichedMainAPI"
         const val SCRAPE_BUDGET_MS = 4500L
+        private const val MAX_DEFERRED_TRACKS = 6
 
         /** Active scrape budget: full value on strong devices, lite value in lite mode. */
         fun scrapeBudgetMs(): Long = com.subtitlesuite.config.LowRamPolicy
@@ -189,12 +190,14 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
         com.subtitlesuite.config.SuiteDiagnostics.mark("loadLinks:start $providerName")
         val emittedUrls = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
+        val gatedRawCallback = gatedSubtitleCallback(subtitleCallback)
+
         val ai = if (TranslatorConfig.isEnabled) {
             try {
                 AISubtitleInterceptor.create(
                     providerName = providerName,
                     mediaPayload = data,
-                    playerSubtitleCallback = subtitleCallback,
+                    playerSubtitleCallback = gatedRawCallback,
                     context = TranslatorConfig.appContext,
                     mediaContext = MediaContextManager.currentContext
                 )
@@ -211,7 +214,7 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
                     ai.intercept(sf)
                 } else {
                     try {
-                        subtitleCallback(sf)
+                        gatedRawCallback(sf)
                     } catch (t: Throwable) {
                         logW(TAG, "subtitleCallback threw: ${t.message}")
                     }
@@ -398,6 +401,54 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
         com.subtitlesuite.config.SuiteDiagnostics.mark("handoff:done")
 
         baseResult
+    }
+
+    /**
+     * Holds subtitle emissions back while the player boots, then drains them once
+     * on the main thread. CloudStream turns every emitted track into LiveData
+     * posts into its synchronized player state, and may call its own reloadPlayer
+     * while the first decode is starting, so emitting during boot is the riskiest
+     * action of the whole handoff window.
+     */
+    private fun gatedSubtitleCallback(raw: (SubtitleFile) -> Unit): (SubtitleFile) -> Unit {
+        val queue = java.util.ArrayDeque<SubtitleFile>()
+        val queueLock = Any()
+        val drainScheduled = AtomicBoolean(false)
+        return { sf ->
+            val defer = com.subtitlesuite.config.LowRamPolicy.shouldDeferEmission(
+                bootGuardActive = PlayerSubtitleBridge.bootGuardActive(),
+                switchEnabled = com.subtitlesuite.config.SuiteConfig.deferSubtitleEmissionEnabled
+            )
+            if (!defer) {
+                raw(sf)
+            } else {
+                synchronized(queueLock) {
+                    if (queue.size >= MAX_DEFERRED_TRACKS) queue.removeFirst()
+                    queue.addLast(sf)
+                }
+                if (drainScheduled.compareAndSet(false, true)) {
+                    val delayMs = (PlayerSubtitleBridge.bootGuardRemainingMs() + 700L).coerceAtLeast(700L)
+                    try {
+                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                            drainScheduled.set(false)
+                            val drained = synchronized(queueLock) {
+                                val copy = queue.toList()
+                                queue.clear()
+                                copy
+                            }
+                            if (drained.isNotEmpty()) {
+                                com.subtitlesuite.config.SuiteDiagnostics.mark("emit:drained n=${drained.size}")
+                            }
+                            for (track in drained) {
+                                try { raw(track) } catch (_: Throwable) {}
+                            }
+                        }, delayMs)
+                    } catch (_: Throwable) {
+                        drainScheduled.set(false)
+                    }
+                }
+            }
+        }
     }
 
     /**

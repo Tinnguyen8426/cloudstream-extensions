@@ -128,6 +128,14 @@ object LowRamPolicy {
     }
 
     /**
+     * Subtitle emissions are held back while the player boots: each emitted track
+     * makes CloudStream post LiveData into its synchronized player state, and can
+     * trigger its own reloadPlayer while the first decode is still starting.
+     */
+    fun shouldDeferEmission(bootGuardActive: Boolean, switchEnabled: Boolean): Boolean =
+        switchEnabled && bootGuardActive
+
+    /**
      * Post-boot watchdog verdict. "wait" means the boot guard has not elapsed
      * yet; "player:alive"/"player:silent" are recorded once and end the watch,
      * telling a crash log whether the player itself stayed dead or the whole

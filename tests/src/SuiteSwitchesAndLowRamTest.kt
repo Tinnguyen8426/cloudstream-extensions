@@ -215,6 +215,13 @@ private fun testDecodeStageOrder() {
     check("handoff done before gate", stages.indexOf("handoff:done") < stages.indexOf("gate:open"))
 }
 
+private fun testShouldDeferEmission() {
+    println("\n>>> testShouldDeferEmission")
+    check("defers during boot", com.subtitlesuite.config.LowRamPolicy.shouldDeferEmission(bootGuardActive = true, switchEnabled = true))
+    check("no defer after boot", !com.subtitlesuite.config.LowRamPolicy.shouldDeferEmission(bootGuardActive = false, switchEnabled = true))
+    check("switch off never defers", !com.subtitlesuite.config.LowRamPolicy.shouldDeferEmission(bootGuardActive = true, switchEnabled = false))
+}
+
 private fun testWatchdogVerdict() {
     println("\n>>> testWatchdogVerdict")
     check("waits during boot", com.subtitlesuite.config.LowRamPolicy.watchdogVerdict(bootGuardActive = true, playerActive = false, reloadRequested = true) == "wait")
@@ -305,6 +312,7 @@ fun main() {
         testCrashEvidenceSummary()
         testDecodeStageOrder()
         testWatchdogVerdict()
+        testShouldDeferEmission()
     } catch (t: Throwable) {
         failures.add("UNCAUGHT: ${t.javaClass.name}: ${t.message}")
         failed++

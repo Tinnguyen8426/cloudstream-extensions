@@ -479,6 +479,9 @@ object PlayerSubtitleBridge {
 
     fun bootGuardActive(): Boolean = System.currentTimeMillis() < bootGuardUntilMs
 
+    /** Milliseconds left in the boot guard (0 when it has already elapsed). */
+    fun bootGuardRemainingMs(): Long = (bootGuardUntilMs - System.currentTimeMillis()).coerceAtLeast(0L)
+
     /** True when auto-switch is disabled or the player is still booting. */
     fun shouldSkipReload(url: String): Boolean {
         val now = System.currentTimeMillis()
