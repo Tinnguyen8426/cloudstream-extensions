@@ -36,6 +36,7 @@ object Anime47Scraper {
 
     private const val TAG = "Anime47Scraper"
     private const val API_BASE_URL = Anime47Auth.API_BASE_URL
+    private const val MAX_SEARCH_ATTEMPTS = 6
 
     private class LruCache<K, V>(private val maxEntries: Int) :
         LinkedHashMap<K, V>(maxEntries + 1, 0.75f, true) {
@@ -223,11 +224,11 @@ object Anime47Scraper {
     ): List<SubtitleTrack> {
         val parsed = Anime47Matcher.parseMediaInfo(rawTitle)
         val episodeNum = targetEpisodeNum ?: parsed.episodeNumber ?: 1
-        var searchQuery = parsed.cleanTitle
+        val originalTitle = parsed.cleanTitle
 
-        if (searchQuery.isBlank()) return emptyList()
+        if (originalTitle.isBlank()) return emptyList()
 
-        val cacheKey = "${searchQuery.lowercase()}_ep_${episodeNum}"
+        val cacheKey = "${originalTitle.lowercase()}_ep_${episodeNum}"
         subtitleCache[cacheKey]?.let { cachedTracks ->
             if (cachedTracks.isNotEmpty()) {
                 Log.i(TAG, "Cache HIT for Anime47 Vietsub: '$cacheKey' (${cachedTracks.size} tracks)")
@@ -235,21 +236,26 @@ object Anime47Scraper {
             }
         }
 
-        // 1. Search anime with primary title
-        var searchResults = searchAnime(searchQuery)
+        // 1. Progressive query ladder: full title first, then shorter prefixes,
+        //    plus the same ladder for every alternative title (API caps keywords at 100 chars
+        //    and matches ALL words, so long titles must be shortened).
+        val parsedAltTitles = alternativeTitles
+            .map { Anime47Matcher.parseMediaInfo(it).cleanTitle }
+            .filter { it.isNotBlank() }
+            .distinct()
 
-        // 2. If no results and alternative titles available, try each alternative
-        if (searchResults.isEmpty() && alternativeTitles.isNotEmpty()) {
-            for (alt in alternativeTitles) {
-                val cleanAlt = Anime47Matcher.parseMediaInfo(alt).cleanTitle
-                if (cleanAlt.isNotBlank() && !cleanAlt.equals(searchQuery, ignoreCase = true)) {
-                    val altResults = searchAnime(cleanAlt)
-                    if (altResults.isNotEmpty()) {
-                        searchResults = altResults
-                        searchQuery = cleanAlt
-                        break
-                    }
-                }
+        val queryLadder = buildList {
+            addAll(Anime47Matcher.buildSearchQueries(originalTitle))
+            parsedAltTitles.forEach { addAll(Anime47Matcher.buildSearchQueries(it)) }
+        }.distinct().take(MAX_SEARCH_ATTEMPTS)
+
+        var searchResults = emptyList<SearchResult>()
+        for (query in queryLadder) {
+            val results = searchAnime(query)
+            if (results.isNotEmpty()) {
+                Log.i(TAG, "Search ladder hit on '$query': ${results.size} candidates")
+                searchResults = results
+                break
             }
         }
 
@@ -257,9 +263,11 @@ object Anime47Scraper {
             return emptyList()
         }
 
-        // 3. Find best match
-        val matchedAnime = Anime47Matcher.findBestAnimeMatch(searchQuery, searchResults)
-            ?: return emptyList()
+        // 2. Rank candidates against the FULL original titles, not the shortened query.
+        val matchedAnime = Anime47Matcher.rankSearchResults(
+            listOf(originalTitle) + parsedAltTitles,
+            searchResults
+        ) ?: return emptyList()
 
         // 4. Get anime episodes
         val episodes = getEpisodes(matchedAnime.id)
