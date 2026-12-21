@@ -29,11 +29,20 @@ if not os.path.exists(CS3_PATH):
 file_size = os.path.getsize(CS3_PATH)
 file_hash = compute_sha256(CS3_PATH)
 
+# Single source of truth for the version: the manifest packaged in the artifact.
+plugin_version = 1
+try:
+    import zipfile
+    with zipfile.ZipFile(CS3_PATH) as _zf:
+        plugin_version = int(json.loads(_zf.read("manifest.json").decode("utf-8"))["version"])
+except Exception:
+    pass
+
 plugins = [
     {
         "url": f"{BASE_URL}/{CS3_NAME}",
         "status": 1,
-        "version": 1,
+        "version": plugin_version,
         "name": "Subtitle Suite Enricher",
         "internalName": "SubtitleSuiteEnricher",
         "authors": [

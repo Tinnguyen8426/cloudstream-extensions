@@ -1,9 +1,9 @@
 {
     "name": "Subtitle Suite - Feat Test",
     "iconUrl": "https://raw.githubusercontent.com/recloudstream/cloudstream/master/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
-    "description": "Kho test nhánh feat/low-ram-stability-and-switches",
+    "description": "Kho test nhánh feat/handoff-crash-followup",
     "manifestVersion": 1,
     "pluginLists": [
-        "https://raw.githubusercontent.com/Tinnguyen8426/cloudstream-extensions/feat/low-ram-stability-and-switches/feat-test/plugins.json"
+        "https://raw.githubusercontent.com/Tinnguyen8426/cloudstream-extensions/feat/handoff-crash-followup/feat-test/plugins.json"
     ]
 }

@@ -17,7 +17,29 @@ ROOT_REPO_JSON = os.path.join(ROOT_DIR, "repo.json")
 
 PLUGIN_CLASS = "com.subtitlesuite.SubtitleSuitePlugin"
 PLUGIN_NAME = "SubtitleSuiteEnricher"
-PLUGIN_VERSION = 1
+
+
+def _read_plugin_version() -> int:
+    """Single source of truth: the built module manifest, else the build script."""
+    import json
+    import re
+    manifest = os.path.join(SUITE_CACHE, "manifest.json")
+    try:
+        with open(manifest, "r", encoding="utf-8") as f:
+            return int(json.load(f)["version"])
+    except Exception:
+        pass
+    try:
+        with open(os.path.join(SUITE_DIR, "build_plugin.py"), "r", encoding="utf-8") as f:
+            match = re.search(r"^PLUGIN_VERSION\s*=\s*(\d+)", f.read(), re.MULTILINE)
+        if match:
+            return int(match.group(1))
+    except Exception:
+        pass
+    return 1
+
+
+PLUGIN_VERSION = _read_plugin_version()
 PLUGIN_DISPLAY_NAME = "Subtitle Suite Enricher"
 
 LEGACY_CS3_NAMES = [
