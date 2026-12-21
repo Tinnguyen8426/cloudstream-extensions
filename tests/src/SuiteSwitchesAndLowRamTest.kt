@@ -147,6 +147,15 @@ private fun testShouldReloadPlayer() {
     check("guard boundary is exclusive", LowRamPolicy.shouldReloadPlayer(nowMs = 10_000, bootGuardUntilMs = 10_000, autoSwitchEnabled = true, recentlyReloaded = false))
 }
 
+private fun testBootWindowDeferral() {
+    println("\n>>> testBootWindowDeferral")
+    check("strong deferral equals boot guard", LowRamPolicy.deferralFor(liteMode = false) == LowRamPolicy.profileFor(false).playerBootGuardMs)
+    check("lite deferral equals boot guard", LowRamPolicy.deferralFor(liteMode = true) == LowRamPolicy.profileFor(true).playerBootGuardMs)
+    check("fallback runs on strong", LowRamPolicy.shouldRunFallback(liteMode = false, userSwitchEnabled = true))
+    check("fallback blocked when user switch off", !LowRamPolicy.shouldRunFallback(liteMode = false, userSwitchEnabled = false))
+    check("fallback blocked in lite", !LowRamPolicy.shouldRunFallback(liteMode = true, userSwitchEnabled = true))
+}
+
 fun main() {
     println("=== Suite Switches & Low-RAM Tests ===")
     try {
@@ -159,6 +168,7 @@ fun main() {
         testBoundedReadsEmpty()
         testOomGuardReturnsNull()
         testShouldReloadPlayer()
+        testBootWindowDeferral()
     } catch (t: Throwable) {
         failures.add("UNCAUGHT: ${t.javaClass.name}: ${t.message}")
         failed++

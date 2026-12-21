@@ -108,7 +108,13 @@ class AISubtitleInterceptor private constructor(
     }
 
     fun endLoadLinksWindow() {
-        try { session.endLoadLinksWindow() } catch (_: Throwable) {}
+        try {
+            val delayMs = com.subtitlesuite.config.LowRamPolicy
+                .deferralFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
+            session.endLoadLinksWindowDeferred(delayMs)
+        } catch (_: Throwable) {
+            try { session.endLoadLinksWindowNow() } catch (_: Throwable) {}
+        }
     }
 
     fun attachManualButtonIfManual() {

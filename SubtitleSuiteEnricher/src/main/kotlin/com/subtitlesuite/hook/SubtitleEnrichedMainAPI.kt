@@ -16,6 +16,7 @@ import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream3.VPNStatus
 import com.lagradost.cloudstream3.subtitles.ai.config.TranslatorConfig
 import com.lagradost.cloudstream3.subtitles.ai.hook.MediaContextManager
+import com.lagradost.cloudstream3.subtitles.ai.ui.PlayerSubtitleBridge
 import com.lagradost.cloudstream3.syncproviders.SyncIdName
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.stremio.subenricher.StremioSubScraper
@@ -375,6 +376,15 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
                 logW(TAG, "AI post-sources hook failed: ${t.message}")
             }
         }
+
+        // The player is about to be created: no reloads until it has booted.
+        try {
+            PlayerSubtitleBridge.markPlayerBootWindow(
+                com.subtitlesuite.config.LowRamPolicy
+                    .profileFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
+                    .playerBootGuardMs
+            )
+        } catch (_: Throwable) {}
 
         baseResult
     }

@@ -390,16 +390,58 @@ class AITranslationSession(
         loadLinksSettled?.complete(Unit)
     }
 
+    /** Re-opens the gate after a delay (player boot guard) on a session coroutine. */
+    fun endLoadLinksWindowDeferred(delayMs: Long) {
+        val gate = loadLinksSettled ?: return
+        if (gate.isCompleted) return
+        val d = delayMs.coerceAtLeast(0L)
+        if (d == 0L) {
+            gate.complete(Unit)
+            launchCastResolution()
+            return
+        }
+        sessionScope.launch {
+            try {
+                delay(d)
+            } finally {
+                gate.complete(Unit)
+                launchCastResolution()
+            }
+        }
+    }
+
+    /** For tests / explicit callers that must bypass the boot guard. */
+    fun endLoadLinksWindowNow() {
+        loadLinksSettled?.complete(Unit)
+        launchCastResolution()
+    }
+
     init {
+        // Cast profiling is intentionally NOT started here: it is heavy network
+        // work that would race the player boot. It starts in launchCastResolution()
+        // when the loadLinks gate actually opens.
+    }
+
+    private val castProfileStarted = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Starts AniList cast resolution once, after the player boot window,
+     * and only when the active profile allows character profiling.
+     */
+    fun launchCastResolution() {
+        if (!TranslatorConfig.enableCharacterProfiling) return
+        if (!com.subtitlesuite.config.LowRamPolicy
+                .profileFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
+                .allowCharacterProfiling) return
+        if (!castProfileStarted.compareAndSet(false, true)) return
         val title = mediaContext?.title?.takeIf { it.isNotBlank() } ?: mediaPayload.takeIf { it.isNotBlank() }
-        if (!title.isNullOrBlank() && TranslatorConfig.enableCharacterProfiling && (mediaContext != null || clientOverride == null)) {
-            castResolutionJob = sessionScope.launch {
-                try {
-                    AniListCastResolver.resolveUniversalCast(context, title, mediaContext)
-                } catch (t: Throwable) {
-                    if (t is CancellationException) throw t
-                    // Non-blocking pre-scan
-                }
+        if (title.isNullOrBlank() || !(mediaContext != null || clientOverride == null)) return
+        castResolutionJob = sessionScope.launch {
+            try {
+                AniListCastResolver.resolveUniversalCast(context, title, mediaContext)
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                // Non-blocking pre-scan
             }
         }
     }
@@ -789,9 +831,17 @@ class AITranslationSession(
         episodeNumber: Int? = null
     ) {
         if (isCancelled || isTargetLanguageBypassed || isCompleted) return
+        if (!com.subtitlesuite.config.LowRamPolicy.shouldRunFallback(
+                liteMode = com.subtitlesuite.config.SuiteConfig.liteModeEnabled,
+                userSwitchEnabled = com.subtitlesuite.config.SuiteConfig.fallbackDiscoveryEnabled
+            )) {
+            logI(TAG, "Fallback discovery skipped (disabled by switch or lite profile).")
+            return
+        }
         sessionScope.launch {
             try {
-                // Staged grace probes so async peer enrichers (Kitsunekko scrape ~seconds) can deliver first
+                // Wait out the player boot window plus the staged grace probes.
+                delay(com.subtitlesuite.config.LowRamPolicy.deferralFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled))
                 for (graceStepMs in longArrayOf(400L, 1100L, 1500L)) {
                     delay(graceStepMs)
                     if (!isActive || isCancelled || isTargetLanguageBypassed || isCompleted) return@launch
@@ -934,6 +984,7 @@ class AITranslationSession(
      */
     fun startSession(subtitleFile: SubtitleFile, forceRetranslate: Boolean = false): Job {
         cancelCurrentJob()
+        launchCastResolution()
         synchronized(this) {
             if (manual) {
                 // Allow retry after a HUD cancel without reopening the episode

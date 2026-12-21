@@ -65,6 +65,16 @@ object LowRamPolicy {
     fun profileFor(liteMode: Boolean): RuntimeProfile = if (liteMode) LITE else STRONG
 
     /**
+     * How long AI work must wait after the loadLinks window closes, so the
+     * player can finish booting before translation traffic starts.
+     */
+    fun deferralFor(liteMode: Boolean): Long = profileFor(liteMode).playerBootGuardMs
+
+    /** Fallback discovery is heavy: only when allowed in this profile and by the user. */
+    fun shouldRunFallback(liteMode: Boolean, userSwitchEnabled: Boolean): Boolean =
+        userSwitchEnabled && profileFor(liteMode).allowFallbackDiscovery
+
+    /**
      * Single decision point for tearing down and rebuilding the media pipeline.
      * A reload during player boot (or against the user's wishes, or too soon
      * after the previous one) is exactly what turns "subtitle arrives" into a
