@@ -173,6 +173,22 @@ private fun testUiStateCacheTtl() {
     check("invalidate forces reload", cache.get(load) == "state-3" && loads == 3, "loads=$loads")
 }
 
+private fun testPruneSessions() {
+    println("\n>>> testPruneSessions")
+    val keys = mapOf(
+        "a" to false,
+        "b" to true,
+        "c" to false,
+        "d" to true,
+        "e" to false
+    )
+    val drop = LowRamPolicy.keysToDrop(keys, max = 3)
+    check("drops cancelled first", drop.contains("b") && drop.contains("d"), drop.toString())
+    check("keeps enough live keys", keys.keys.count { it !in drop } == 3, drop.toString())
+    check("under limit drops nothing", LowRamPolicy.keysToDrop(keys, max = 10).isEmpty())
+    check("over limit only cancelled", LowRamPolicy.keysToDrop(mapOf("x" to true), max = 0) == listOf("x"))
+}
+
 fun main() {
     println("=== Suite Switches & Low-RAM Tests ===")
     try {
@@ -187,6 +203,7 @@ fun main() {
         testShouldReloadPlayer()
         testBootWindowDeferral()
         testUiStateCacheTtl()
+        testPruneSessions()
     } catch (t: Throwable) {
         failures.add("UNCAUGHT: ${t.javaClass.name}: ${t.message}")
         failed++

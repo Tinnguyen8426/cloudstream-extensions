@@ -74,7 +74,7 @@ object KitsunekkoLocalServer {
             listeningPort = socket.localPort
             isServerActive = true
 
-            val executor = Executors.newCachedThreadPool { runnable ->
+            val executor = Executors.newFixedThreadPool(2) { runnable ->
                 Thread(runnable, "KitsunekkoLocalServer-Worker").apply {
                     isDaemon = true
                 }

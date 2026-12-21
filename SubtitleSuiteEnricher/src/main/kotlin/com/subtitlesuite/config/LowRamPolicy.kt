@@ -75,6 +75,17 @@ object LowRamPolicy {
         userSwitchEnabled && profileFor(liteMode).allowFallbackDiscovery
 
     /**
+     * Keys to evict so a session map stays under [max]: cancelled sessions go
+     * first, then the oldest entries (iteration order of a LinkedHashMap).
+     */
+    fun keysToDrop(keysToCancelled: Map<String, Boolean>, max: Int): List<String> {
+        val excess = keysToCancelled.size - max
+        if (excess <= 0) return emptyList()
+        val ordered = keysToCancelled.entries.sortedBy { (_, cancelled) -> if (cancelled) 0 else 1 }
+        return ordered.take(excess).map { it.key }
+    }
+
+    /**
      * Single decision point for tearing down and rebuilding the media pipeline.
      * A reload during player boot (or against the user's wishes, or too soon
      * after the previous one) is exactly what turns "subtitle arrives" into a

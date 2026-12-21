@@ -33,6 +33,7 @@ import kotlin.concurrent.thread
 object AITranslatorLocalServer {
 
     private const val TAG = "AITranslatorLocalServer"
+    private const val MAX_ACTIVE_SESSIONS = 8
 
     @Volatile
     private var serverSocket: ServerSocket? = null
@@ -85,7 +86,11 @@ object AITranslatorLocalServer {
             listeningPort = socket.localPort
             isServerActive = true
 
-            val executor = Executors.newCachedThreadPool { runnable ->
+            val workerCount = com.subtitlesuite.config.LowRamPolicy
+                .profileFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
+                .translationWorkers
+                .coerceAtLeast(2)
+            val executor = Executors.newFixedThreadPool(workerCount) { runnable ->
                 Thread(runnable, "AITranslatorLocalServer-Worker").apply {
                     isDaemon = true
                 }
@@ -147,6 +152,17 @@ object AITranslatorLocalServer {
     fun registerSession(key: String, session: AITranslationSession) {
         val cleanKey = if (key.endsWith(".srt")) key.removeSuffix(".srt") else key
         activeSessions[cleanKey] = session
+        if (activeSessions.size > MAX_ACTIVE_SESSIONS) {
+            val drop = com.subtitlesuite.config.LowRamPolicy.keysToDrop(
+                activeSessions.mapValues { (_, s) -> try { s.isCancelled } catch (_: Throwable) { true } },
+                MAX_ACTIVE_SESSIONS
+            )
+            drop.forEach { k ->
+                activeSessions.remove(k)
+                registeredFiles.remove("$k.srt")
+            }
+            logI(TAG, "Pruned ${drop.size} stale AI sessions (kept $MAX_ACTIVE_SESSIONS)")
+        }
     }
 
     fun unregisterSession(key: String) {
