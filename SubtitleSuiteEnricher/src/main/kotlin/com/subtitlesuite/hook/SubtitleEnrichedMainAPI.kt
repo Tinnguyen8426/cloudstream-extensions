@@ -259,11 +259,17 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
             val season = desc.season ?: 1
 
             if (enabledSourceNames().contains("anime47")) startSource("anime47") {
-                Anime47Scraper.fetchSubtitlesForMedia(
+                val tracks = Anime47Scraper.fetchSubtitlesForMedia(
                     rawTitle = desc.title,
                     targetEpisodeNum = desc.episode,
                     alternativeTitles = desc.altTitles
-                ).map { track -> SubtitleFile(lang = track.label, url = track.url) }
+                )
+                com.subtitlesuite.config.SuiteDiagnostics.mark("anime47:${tracks.size} tracks")
+                tracks.map { track ->
+                    SubtitleFile(lang = track.label, url = track.url).apply {
+                        headers = com.anime47.enricher.Anime47Auth.subtitleHeaders()
+                    }
+                }
             }
 
             if (enabledSourceNames().contains("kitsunekko")) startSource("kitsunekko") {

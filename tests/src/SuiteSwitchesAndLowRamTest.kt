@@ -212,6 +212,14 @@ private fun testSharedMapperIsSingleton() {
     check("mapper identity stable", AiJson.mapper === AiJson.mapper)
 }
 
+private fun testAnime47SubtitleHeaders() {
+    println("\n>>> testAnime47SubtitleHeaders")
+    val headers = com.anime47.enricher.Anime47Auth.subtitleHeaders()
+    check("has referer", headers.keys.any { it.equals("Referer", ignoreCase = true) }, headers.toString())
+    check("has origin", headers.keys.any { it.equals("Origin", ignoreCase = true) }, headers.toString())
+    check("no bearer token", headers.keys.none { it.equals("Authorization", ignoreCase = true) }, headers.toString())
+}
+
 private fun testTrackQueueBound() {
     println("\n>>> testTrackQueueBound")
     val q = com.subtitlesuite.util.BoundedTrackQueue(max = 3)
@@ -372,6 +380,7 @@ fun main() {
         testShouldPollManualButton()
         testSourceTimeout()
         testFolderCacheSize()
+        testAnime47SubtitleHeaders()
         testTrackQueueBound()
         testDrainAction()
     } catch (t: Throwable) {

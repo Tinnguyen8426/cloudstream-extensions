@@ -92,7 +92,9 @@ class Anime47Provider : MainAPI() {
                                 SubtitleFile(
                                     lang = sub.label ?: "Tiếng Việt (Anime47)",
                                     url = sub.file
-                                )
+                                ).apply {
+                                    headers = Anime47Auth.subtitleHeaders()
+                                }
                             )
                         }
                     }

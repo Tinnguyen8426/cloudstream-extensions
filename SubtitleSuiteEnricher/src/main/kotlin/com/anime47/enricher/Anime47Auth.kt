@@ -56,6 +56,13 @@ object Anime47Auth {
     }
 
     /**
+     * Headers for the subtitle file CDN (passed through CloudStream as the
+     * subtitle source's HTTP headers). Same Origin/Referer as the API, but the
+     * bearer token is never sent to the file host.
+     */
+    fun subtitleHeaders(): Map<String, String> = defaultHeaders()
+
+    /**
      * Retrieves a valid Bearer access token.
      * Automatically handles token refresh or fresh login if needed.
      */
