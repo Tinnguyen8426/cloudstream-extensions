@@ -414,6 +414,11 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
 
         // The player is about to be created: no reloads until it has booted.
         com.subtitlesuite.config.SuiteDiagnostics.mark("handoff")
+        try {
+            com.subtitlesuite.config.SuiteDiagnostics.memory(
+                TranslatorConfig.appContext?.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            )
+        } catch (_: Throwable) {}
         try { PlayerSubtitleBridge.markNewMediaGeneration() } catch (_: Throwable) {}
         try {
             PlayerSubtitleBridge.markPlayerBootWindow(

@@ -151,6 +151,13 @@ object LowRamPolicy {
         "src:fail"
     )
 
+    /** One diagnostics line for the system memory state at a stage. */
+    fun memoryLine(availMb: Long, lowMemory: Boolean, thresholdMb: Long): String =
+        "mem:avail=$availMb MB low=$lowMemory threshold=$thresholdMb MB"
+
+    /** One diagnostics line for an `onTrimMemory` level. */
+    fun trimLine(level: Int): String = "trim:$level"
+
     /**
      * Whether a track may be preferred (and the player reloaded to pick it)
      * right now. Lite devices never rebuild the player while it is still

@@ -59,6 +59,27 @@ class SubtitleSuitePlugin : Plugin() {
         }
         try { com.subtitlesuite.config.SuiteDiagnostics.init(appCtx) } catch (_: Throwable) {}
         com.subtitlesuite.config.SuiteDiagnostics.mark("plugin:load")
+        try {
+            // The system tells us when memory is tight (LMK pressure); without this
+            // listener a silent kill leaves no trace of how close we were.
+            appCtx.registerComponentCallbacks(object : android.content.ComponentCallbacks2 {
+                override fun onTrimMemory(level: Int) {
+                    try {
+                        com.subtitlesuite.config.SuiteDiagnostics.mark(
+                            com.subtitlesuite.config.LowRamPolicy.trimLine(level)
+                        )
+                    } catch (_: Throwable) {}
+                }
+                override fun onLowMemory() {
+                    try {
+                        com.subtitlesuite.config.SuiteDiagnostics.mark(
+                            com.subtitlesuite.config.LowRamPolicy.trimLine(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+                        )
+                    } catch (_: Throwable) {}
+                }
+                override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {}
+            })
+        } catch (_: Throwable) {}
 
         try { StremioConfig.init(appCtx) } catch (t: Throwable) {
             logW("Failed initializing StremioConfig: ${t.message}")

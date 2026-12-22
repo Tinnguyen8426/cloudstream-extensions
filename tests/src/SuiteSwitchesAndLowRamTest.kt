@@ -334,6 +334,16 @@ private fun testFolderCacheSize() {
     check("lite 6", com.subtitlesuite.config.LowRamPolicy.kitsunekkoFolderCacheSize(true) == 6)
 }
 
+private fun testMemoryEvidence() {
+    println("\n>>> testMemoryEvidence")
+    check("memory line", com.subtitlesuite.config.LowRamPolicy.memoryLine(120, true, 192) == "mem:avail=120 MB low=true threshold=192 MB")
+    check("trim line", com.subtitlesuite.config.LowRamPolicy.trimLine(15) == "trim:15")
+    val pluginSrc = java.io.File("SubtitleSuiteEnricher/src/main/kotlin/com/subtitlesuite/SubtitleSuitePlugin.kt").readText()
+    check("plugin registers trim listener", pluginSrc.contains("ComponentCallbacks2"), pluginSrc.take(200))
+    val mainApiSrc = java.io.File("SubtitleSuiteEnricher/src/main/kotlin/com/subtitlesuite/hook/SubtitleEnrichedMainAPI.kt").readText()
+    check("handoff records memory", mainApiSrc.contains("SuiteDiagnostics.memory"), "handoff has no memory mark")
+}
+
 private fun testPollNeedsUiScan() {
     println("\n>>> testPollNeedsUiScan")
     check("strong always scans", com.subtitlesuite.config.LowRamPolicy.pollNeedsUiScan(liteMode = false, sessionActive = false, manualButtonVisible = false))
@@ -481,6 +491,7 @@ fun main() {
         testMayPreferDuringBoot()
         testUiScanGate()
         testPollNeedsUiScan()
+        testMemoryEvidence()
         testFolderCacheSize()
         testAnime47SubtitleHeaders()
         testCrashEvidenceExplain()

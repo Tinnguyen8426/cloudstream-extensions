@@ -59,4 +59,24 @@ object SuiteDiagnostics {
         if (max <= 0) return emptyList()
         return if (lines.size <= max) lines else lines.subList(lines.size - max, lines.size)
     }
+
+    /**
+     * Records the system-wide memory state (avail/low/threshold). Java heap
+     * numbers cannot show native codec memory, so this is the only evidence
+     * that distinguishes "device out of memory" from "app bug".
+     */
+    fun memory(am: android.app.ActivityManager?) {
+        try {
+            if (am == null) return
+            val info = android.app.ActivityManager.MemoryInfo()
+            am.getMemoryInfo(info)
+            mark(
+                com.subtitlesuite.config.LowRamPolicy.memoryLine(
+                    availMb = info.availMem / (1024L * 1024L),
+                    lowMemory = info.lowMemory,
+                    thresholdMb = info.threshold / (1024L * 1024L)
+                )
+            )
+        } catch (_: Throwable) {}
+    }
 }

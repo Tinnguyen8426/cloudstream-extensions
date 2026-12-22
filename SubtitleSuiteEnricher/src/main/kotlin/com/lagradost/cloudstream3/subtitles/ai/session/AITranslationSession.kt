@@ -391,6 +391,7 @@ class AITranslationSession(
         val d = delayMs.coerceAtLeast(0L)
         if (d == 0L) {
             com.subtitlesuite.config.SuiteDiagnostics.mark("gate:open")
+            markGateMemory()
             gate.complete(Unit)
             launchCastResolution()
             return
@@ -400,10 +401,23 @@ class AITranslationSession(
                 delay(d)
             } finally {
                 com.subtitlesuite.config.SuiteDiagnostics.mark("gate:open")
+                markGateMemory()
                 gate.complete(Unit)
                 launchCastResolution()
             }
         }
+    }
+
+    /**
+     * Records the system memory right when the boot guard opens: the state at
+     * the end of the window that repeatedly killed the TV.
+     */
+    private fun markGateMemory() {
+        try {
+            com.subtitlesuite.config.SuiteDiagnostics.memory(
+                context?.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            )
+        } catch (_: Throwable) {}
     }
 
     /** For tests / explicit callers that must bypass the boot guard. */
