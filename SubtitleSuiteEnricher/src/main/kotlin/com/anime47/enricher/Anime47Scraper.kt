@@ -100,7 +100,11 @@ object Anime47Scraper {
     suspend fun getEpisodes(animeId: Int): List<EpisodeItem> {
         episodesCache[animeId]?.let { return it }
 
-        val token = Anime47Auth.getValidToken() ?: return emptyList()
+        val token = Anime47Auth.getValidToken()
+        if (token == null) {
+            com.subtitlesuite.config.SuiteDiagnostics.mark("anime47:no-token episodes")
+            return emptyList()
+        }
 
         return try {
             val url = "$API_BASE_URL/anime/$animeId/episodes"
@@ -135,12 +139,16 @@ object Anime47Scraper {
                 }
                 if (allEpisodes.isNotEmpty()) {
                     episodesCache[animeId] = allEpisodes
+                } else {
+                    com.subtitlesuite.config.SuiteDiagnostics.mark("anime47:parse-fail episodes")
                 }
                 allEpisodes
             } else {
+                com.subtitlesuite.config.SuiteDiagnostics.mark("anime47:http-${response.code} episodes")
                 emptyList()
             }
         } catch (e: Throwable) {
+            com.subtitlesuite.config.SuiteDiagnostics.mark("anime47:parse-fail episodes ${e.javaClass.simpleName}")
             e.printStackTrace()
             emptyList()
         }
@@ -152,7 +160,11 @@ object Anime47Scraper {
      * Requires Authorization: Bearer {accessToken}
      */
     suspend fun getEpisodeSubtitles(episodeId: Int): List<SubtitleTrack> {
-        val token = Anime47Auth.getValidToken() ?: return emptyList()
+        val token = Anime47Auth.getValidToken()
+        if (token == null) {
+            com.subtitlesuite.config.SuiteDiagnostics.mark("anime47:no-token watch")
+            return emptyList()
+        }
 
         return try {
             val url = "$API_BASE_URL/anime/watch/episode/$episodeId"
@@ -201,11 +213,17 @@ object Anime47Scraper {
                     }
                 }
                 // Deduplicate by URL
-                subtitleTracks.distinctBy { it.url }
+                val distinct = subtitleTracks.distinctBy { it.url }
+                if (distinct.isEmpty()) {
+                    com.subtitlesuite.config.SuiteDiagnostics.mark("anime47:watch-empty")
+                }
+                distinct
             } else {
+                com.subtitlesuite.config.SuiteDiagnostics.mark("anime47:http-${response.code} watch")
                 emptyList()
             }
         } catch (e: Throwable) {
+            com.subtitlesuite.config.SuiteDiagnostics.mark("anime47:parse-fail watch ${e.javaClass.simpleName}")
             e.printStackTrace()
             emptyList()
         }

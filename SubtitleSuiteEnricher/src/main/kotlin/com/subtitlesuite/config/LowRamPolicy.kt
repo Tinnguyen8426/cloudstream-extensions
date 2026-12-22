@@ -140,6 +140,10 @@ object LowRamPolicy {
      */
     fun scrapeStageOrder(): List<String> = listOf(
         "anime47:",
+        "anime47:no-token",
+        "anime47:http-",
+        "anime47:parse-fail",
+        "anime47:watch-empty",
         "kitsun:",
         "stremio:",
         "src:timeout",

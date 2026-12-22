@@ -234,7 +234,10 @@ private fun testHudThrottle() {
 private fun testScrapeStageOrder() {
     println("\n>>> testScrapeStageOrder")
     val srcRoot = java.io.File("SubtitleSuiteEnricher/src/main/kotlin")
-    val allSrc = srcRoot.walkTopDown().filter { it.isFile && it.name.endsWith(".kt") }
+    // Exclude the policy file itself: it declares the literals, so scanning it
+    // would make every entry trivially "found" (tautology).
+    val allSrc = srcRoot.walkTopDown()
+        .filter { it.isFile && it.name.endsWith(".kt") && !it.path.contains("subtitlesuite/config") }
         .joinToString("\n") { it.readText() }
     for (stage in com.subtitlesuite.config.LowRamPolicy.scrapeStageOrder()) {
         check("scrape stage emitted: $stage", allSrc.contains("\"$stage"))
