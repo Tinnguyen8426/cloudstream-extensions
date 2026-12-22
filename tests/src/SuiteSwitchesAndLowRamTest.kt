@@ -331,6 +331,14 @@ private fun testFolderCacheSize() {
     check("lite 6", com.subtitlesuite.config.LowRamPolicy.kitsunekkoFolderCacheSize(true) == 6)
 }
 
+private fun testPollNeedsUiScan() {
+    println("\n>>> testPollNeedsUiScan")
+    check("strong always scans", com.subtitlesuite.config.LowRamPolicy.pollNeedsUiScan(liteMode = false, sessionActive = false, manualButtonVisible = false))
+    check("lite idle skips", !com.subtitlesuite.config.LowRamPolicy.pollNeedsUiScan(liteMode = true, sessionActive = false, manualButtonVisible = false))
+    check("lite session scans", com.subtitlesuite.config.LowRamPolicy.pollNeedsUiScan(liteMode = true, sessionActive = true, manualButtonVisible = false))
+    check("lite manual button scans", com.subtitlesuite.config.LowRamPolicy.pollNeedsUiScan(liteMode = true, sessionActive = false, manualButtonVisible = true))
+}
+
 private fun testUiScanGate() {
     println("\n>>> testUiScanGate")
     val flag = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -469,6 +477,7 @@ fun main() {
         testSourceTimeout()
         testMayPreferDuringBoot()
         testUiScanGate()
+        testPollNeedsUiScan()
         testFolderCacheSize()
         testAnime47SubtitleHeaders()
         testCrashEvidenceExplain()

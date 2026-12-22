@@ -300,6 +300,9 @@ object TranslationProgressHUD {
     /**
      * Immediately dismisses and removes HUD view from hierarchy.
      */
+    /** True while the HUD view is attached; cheap check for the poller. */
+    fun isShowing(): Boolean = hudViewRef?.get() != null
+
     fun dismiss() {
         try {
             val act = activityRef?.get()

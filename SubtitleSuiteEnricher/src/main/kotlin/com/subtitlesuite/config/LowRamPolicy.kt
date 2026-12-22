@@ -232,6 +232,15 @@ object LowRamPolicy {
     }
 
     /**
+     * Whether the poller tick needs the (main-thread) player UI scan at all.
+     * On lite devices nothing can be on screen without an AI session or the
+     * manual button, so the scan is skipped and the player boot window stays
+     * free of periodic fragment walks. Strong devices keep the old cadence.
+     */
+    fun pollNeedsUiScan(liteMode: Boolean, sessionActive: Boolean, manualButtonVisible: Boolean): Boolean =
+        !liteMode || sessionActive || manualButtonVisible
+
+    /**
      * Subtitle emissions are held back while the player boots: each emitted track
      * makes CloudStream post LiveData into its synchronized player state, and can
      * trigger its own reloadPlayer while the first decode is still starting.

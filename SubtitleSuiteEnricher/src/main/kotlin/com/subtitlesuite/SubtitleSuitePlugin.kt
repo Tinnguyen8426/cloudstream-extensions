@@ -114,9 +114,31 @@ class SubtitleSuitePlugin : Plugin() {
 
         if (TranslatorConfig.isEnabled) {
             manualButtonJob = pluginScope.launch {
+                var lastScanDecision: Boolean? = null
                 while (isActive) {
                     val profile = com.subtitlesuite.config.LowRamPolicy
                         .profileFor(com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
+                    val sessionActive = try {
+                        AISubtitleInterceptor.activeSession != null || TranslationProgressHUD.isShowing()
+                    } catch (_: Throwable) {
+                        false
+                    }
+                    val manualVisible = try { ManualTranslationButton.isFastPollNeeded() } catch (_: Throwable) { false }
+                    val needsScan = com.subtitlesuite.config.LowRamPolicy.pollNeedsUiScan(
+                        liteMode = com.subtitlesuite.config.SuiteConfig.liteModeEnabled,
+                        sessionActive = sessionActive,
+                        manualButtonVisible = manualVisible
+                    )
+                    if (lastScanDecision != needsScan) {
+                        lastScanDecision = needsScan
+                        com.subtitlesuite.config.SuiteDiagnostics.mark(if (needsScan) "poll:on" else "poll:off")
+                    }
+                    if (!needsScan) {
+                        // Nothing from this suite can be on screen; do not walk the
+                        // FragmentManager while the player boots on a weak device.
+                        delay(profile.pollIntervalMs)
+                        continue
+                    }
                     val ui = try {
                         PlayerSubtitleBridge.readPlayerUiStateCooperative()
                     } catch (_: Throwable) {
