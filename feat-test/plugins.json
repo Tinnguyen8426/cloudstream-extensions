@@ -2,12 +2,12 @@
     {
         "url": "https://raw.githubusercontent.com/Tinnguyen8426/cloudstream-extensions/feat/handoff-crash-followup/feat-test/SubtitleSuiteEnricher.cs3",
         "status": 1,
-        "version": 3,
+        "version": 4,
         "name": "Subtitle Suite Enricher (feat test)",
         "internalName": "SubtitleSuiteEnricher",
         "authors": ["Subtitle Suite"],
         "description": "Bản test nhánh feat/handoff-crash-followup: chẩn đoán crash trên TV, hoãn phụ đề tới khi player sẵn sàng, giới hạn tài nguyên cho máy yếu.",
-        "fileSize": 478678,
-        "fileHash": "sha256-43c1d83939d47101ce37fefe990644adc35e612b2730358b5231685c56ed9666"
+        "fileSize": 479669,
+        "fileHash": "sha256-2000493311c33ef484b8976aa4a1aa1a9844ccd937b8fd5ce19b0d5713fe122f"
     }
 ]
