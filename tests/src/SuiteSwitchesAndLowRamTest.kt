@@ -220,6 +220,9 @@ private fun testWatchdogKeepsWatching() {
     // The watchdog must never exit the loop on an idle tick: at plugin load no boot
     // window exists yet, so exiting there kills it before the first playback.
     check("watchdog never exits the loop", !fn.contains("return@launch"), fn)
+    // A player that appeared and then vanished is different from one that never
+    // appeared; the log must say which.
+    check("watchdog records player leaving", fn.contains("player:left"), fn)
 }
 
 private fun testHudThrottle() {

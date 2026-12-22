@@ -203,6 +203,11 @@ class SubtitleSuitePlugin : Plugin() {
                     if (guardActive && active && !playerSeen) {
                         playerSeen = true
                         com.subtitlesuite.config.SuiteDiagnostics.mark("player:seen")
+                    } else if (playerSeen && !active) {
+                        // The player fragment was there and is gone: either the user
+                        // left or the player crashed its own view. Recorded once.
+                        playerSeen = false
+                        com.subtitlesuite.config.SuiteDiagnostics.mark("player:left")
                     }
                     val verdict = com.subtitlesuite.config.LowRamPolicy.watchdogVerdict(
                         bootGuardActive = guardActive,
