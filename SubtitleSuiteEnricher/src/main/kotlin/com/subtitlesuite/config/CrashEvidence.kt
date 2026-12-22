@@ -47,4 +47,25 @@ object CrashEvidence {
     } catch (_: Throwable) {
         null
     }
+
+    /**
+     * Explains an absent crash record instead of showing nothing: a process
+     * killed by the low-memory killer or a native codec crash writes no
+     * `last_error`, so "no record" is itself evidence, not an empty field.
+     */
+    fun explainMissing(text: String?): String {
+        if (text.isNullOrBlank()) {
+            return "không có (process bị kill hoặc crash native - không phải exception Java)"
+        }
+        return summarize(text).joinToString("\n")
+    }
+
+    /** One line of runtime facts that separate OOM, lite mode and boot state. */
+    fun runtimeSummary(
+        maxHeapMb: Long,
+        usedHeapMb: Long,
+        liteMode: Boolean,
+        diagnosticsEnabled: Boolean,
+        bootGuardActive: Boolean
+    ): String = "heap=$usedHeapMb/$maxHeapMb MB lite=$liteMode diag=$diagnosticsEnabled bootGuard=$bootGuardActive"
 }

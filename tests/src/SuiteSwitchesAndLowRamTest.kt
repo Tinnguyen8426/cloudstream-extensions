@@ -212,6 +212,16 @@ private fun testSharedMapperIsSingleton() {
     check("mapper identity stable", AiJson.mapper === AiJson.mapper)
 }
 
+private fun testCrashEvidenceExplain() {
+    println("\n>>> testCrashEvidenceExplain")
+    check("missing says killed/native", com.subtitlesuite.config.CrashEvidence.explainMissing(null).contains("kill"))
+    check("blank says killed/native", com.subtitlesuite.config.CrashEvidence.explainMissing("  ").contains("native"))
+    check("present is summarized", com.subtitlesuite.config.CrashEvidence.explainMissing("java.lang.IllegalStateException: x\n  at a.b(C.kt:1)").startsWith("java.lang.IllegalStateException"))
+    val summary = com.subtitlesuite.config.CrashEvidence.runtimeSummary(192, 130, true, true, false)
+    check("summary has heap", summary.contains("130/192"), summary)
+    check("summary has lite", summary.contains("lite=true"), summary)
+}
+
 private fun testAnime47SubtitleHeaders() {
     println("\n>>> testAnime47SubtitleHeaders")
     val headers = com.anime47.enricher.Anime47Auth.subtitleHeaders()
@@ -384,6 +394,7 @@ fun main() {
         testSourceTimeout()
         testFolderCacheSize()
         testAnime47SubtitleHeaders()
+        testCrashEvidenceExplain()
         testTrackQueueBound()
         testDeferDecision()
     } catch (t: Throwable) {

@@ -93,10 +93,21 @@ object SuiteSwitchesDialog {
                     val onDisk = if (onDiskRaw != null && onDiskRaw != inMemory) {
                         com.subtitlesuite.config.CrashEvidence.summarize(onDiskRaw).joinToString("\n")
                     } else null
+                    val rt = Runtime.getRuntime()
+                    val runtimeLine = try {
+                        com.subtitlesuite.config.CrashEvidence.runtimeSummary(
+                            maxHeapMb = rt.maxMemory() / 1048576,
+                            usedHeapMb = (rt.totalMemory() - rt.freeMemory()) / 1048576,
+                            liteMode = SuiteConfig.liteModeEnabled,
+                            diagnosticsEnabled = SuiteConfig.diagnosticsEnabled,
+                            bootGuardActive = com.lagradost.cloudstream3.subtitles.ai.ui.PlayerSubtitleBridge.bootGuardActive()
+                        )
+                    } catch (_: Throwable) { "" }
                     val body = buildString {
                         append("=== Mốc chẩn đoán ===\n").append(breadcrumbs)
+                        if (runtimeLine.isNotBlank()) append("\n\n").append(runtimeLine)
                         append("\n\n=== Crash gần nhất (bộ nhớ) ===\n")
-                        append(com.subtitlesuite.config.CrashEvidence.summarize(inMemory).joinToString("\n").ifBlank { "không có" })
+                        append(com.subtitlesuite.config.CrashEvidence.explainMissing(inMemory))
                         if (onDisk != null) {
                             append("\n\n=== Crash gần nhất (file) ===\n").append(onDisk)
                         }
