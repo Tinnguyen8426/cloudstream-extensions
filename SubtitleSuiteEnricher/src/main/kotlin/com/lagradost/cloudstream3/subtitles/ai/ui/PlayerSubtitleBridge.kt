@@ -299,15 +299,25 @@ object PlayerSubtitleBridge {
      */
     fun readPlayerUiStateCooperative(): PlayerUiState {
         uiStateCache.getIfFresh()?.let { return it }
+        // One scan at a time: the poller and the watchdog both call this and a
+        // stalled main thread must not accumulate queued fragment walks.
+        if (!com.subtitlesuite.util.UiScanGate.tryBegin(com.subtitlesuite.util.UiScanGate.inFlight)) {
+            return lastUiState
+        }
         try {
             Handler(Looper.getMainLooper()).post {
                 try {
                     val state = readPlayerUiState()
                     lastUiState = state
                     uiStateCache.put(state)
-                } catch (_: Throwable) {}
+                } catch (_: Throwable) {
+                } finally {
+                    com.subtitlesuite.util.UiScanGate.inFlight.set(false)
+                }
             }
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) {
+            com.subtitlesuite.util.UiScanGate.inFlight.set(false)
+        }
         return lastUiState
     }
 

@@ -331,6 +331,15 @@ private fun testFolderCacheSize() {
     check("lite 6", com.subtitlesuite.config.LowRamPolicy.kitsunekkoFolderCacheSize(true) == 6)
 }
 
+private fun testUiScanGate() {
+    println("\n>>> testUiScanGate")
+    val flag = java.util.concurrent.atomic.AtomicBoolean(false)
+    check("first scan starts", com.subtitlesuite.util.UiScanGate.tryBegin(flag))
+    check("second scan refused", !com.subtitlesuite.util.UiScanGate.tryBegin(flag))
+    flag.set(false)
+    check("starts again after finish", com.subtitlesuite.util.UiScanGate.tryBegin(flag))
+}
+
 private fun testMayPreferDuringBoot() {
     println("\n>>> testMayPreferDuringBoot")
     check("strong unchanged", com.subtitlesuite.config.LowRamPolicy.mayPreferTrackDuringBoot(liteMode = false, bootGuardActive = true))
@@ -459,6 +468,7 @@ fun main() {
         testShouldPollManualButton()
         testSourceTimeout()
         testMayPreferDuringBoot()
+        testUiScanGate()
         testFolderCacheSize()
         testAnime47SubtitleHeaders()
         testCrashEvidenceExplain()
