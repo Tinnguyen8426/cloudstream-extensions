@@ -20,8 +20,15 @@ object CharacterProfileManager {
     @Volatile
     var customBaseDir: File? = null
 
-    // RAM LRU cache for core profiles (max 20 series)
-    private val coreMemoryCache = LinkedHashMap<String, TwoTierCharacterRegistry>(20, 0.75f, true)
+    // RAM LRU cache for core profiles (max 20 series on strong, fewer on lite)
+    private val coreMemoryCache = object : LinkedHashMap<String, TwoTierCharacterRegistry>(
+        com.subtitlesuite.config.LowRamPolicy.cacheEntries(20, com.subtitlesuite.config.SuiteConfig.liteModeEnabled) + 1,
+        0.75f,
+        true
+    ) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TwoTierCharacterRegistry>?): Boolean =
+            size > com.subtitlesuite.config.LowRamPolicy.cacheEntries(20, com.subtitlesuite.config.SuiteConfig.liteModeEnabled)
+    }
 
     // Ephemeral RAM cache for episodic states (reset on episode transition)
     private val episodicStateCache = mutableMapOf<String, TwoTierCharacterRegistry>()

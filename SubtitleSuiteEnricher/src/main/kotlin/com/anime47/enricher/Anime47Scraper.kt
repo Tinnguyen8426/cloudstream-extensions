@@ -44,9 +44,9 @@ object Anime47Scraper {
             size > maxEntries
     }
 
-    val subtitleCache = Collections.synchronizedMap(LruCache<String, List<SubtitleTrack>>(128))
-    val searchCache = Collections.synchronizedMap(LruCache<String, List<SearchResult>>(64))
-    val episodesCache = Collections.synchronizedMap(LruCache<Int, List<EpisodeItem>>(64))
+    val subtitleCache = Collections.synchronizedMap(LruCache<String, List<SubtitleTrack>>(com.subtitlesuite.config.LowRamPolicy.cacheEntries(128, com.subtitlesuite.config.SuiteConfig.liteModeEnabled)))
+    val searchCache = Collections.synchronizedMap(LruCache<String, List<SearchResult>>(com.subtitlesuite.config.LowRamPolicy.cacheEntries(64, com.subtitlesuite.config.SuiteConfig.liteModeEnabled)))
+    val episodesCache = Collections.synchronizedMap(LruCache<Int, List<EpisodeItem>>(com.subtitlesuite.config.LowRamPolicy.cacheEntries(64, com.subtitlesuite.config.SuiteConfig.liteModeEnabled)))
 
     fun clearCaches() {
         subtitleCache.clear()

@@ -85,9 +85,9 @@ object StremioSubScraper {
             size > maxEntries
     }
 
-    val resultCache = Collections.synchronizedMap(LruCache<String, List<StremioSubtitleTrack>>(32))
-    val kitsuIdCache = Collections.synchronizedMap(LruCache<String, String>(24))
-    val imdbIdCache = Collections.synchronizedMap(LruCache<String, String>(24))
+    val resultCache = Collections.synchronizedMap(LruCache<String, List<StremioSubtitleTrack>>(com.subtitlesuite.config.LowRamPolicy.cacheEntries(32, com.subtitlesuite.config.SuiteConfig.liteModeEnabled)))
+    val kitsuIdCache = Collections.synchronizedMap(LruCache<String, String>(com.subtitlesuite.config.LowRamPolicy.cacheEntries(24, com.subtitlesuite.config.SuiteConfig.liteModeEnabled)))
+    val imdbIdCache = Collections.synchronizedMap(LruCache<String, String>(com.subtitlesuite.config.LowRamPolicy.cacheEntries(24, com.subtitlesuite.config.SuiteConfig.liteModeEnabled)))
 
     fun clearCache() {
         resultCache.clear()

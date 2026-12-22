@@ -130,6 +130,20 @@ object LowRamPolicy {
     /** Kitsunekko keeps scraped folder HTML in RAM; lite devices keep fewer pages. */
     fun kitsunekkoFolderCacheSize(liteMode: Boolean): Int = if (liteMode) 6 else 16
 
+    /** Divisor applied to in-memory source caches in lite mode (1 = unchanged). */
+    fun sourceCacheScale(liteMode: Boolean): Int = if (liteMode) 3 else 1
+
+    /**
+     * Capacity of an in-memory source cache: [base] entries on strong devices,
+     * divided by [sourceCacheScale] in lite mode but never below 8 (a smaller
+     * cache than that would just thrash and re-hit the network).
+     */
+    fun cacheEntries(base: Int, liteMode: Boolean): Int {
+        val scale = sourceCacheScale(liteMode)
+        if (scale <= 1) return base
+        return (base / scale).coerceAtLeast(8)
+    }
+
     /**
      * Hard timeout for one subtitle source. Each source may use at most the
      * whole scrape budget; the outer join in loadLinks still caps the total, so a

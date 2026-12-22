@@ -212,6 +212,15 @@ private fun testSharedMapperIsSingleton() {
     check("mapper identity stable", AiJson.mapper === AiJson.mapper)
 }
 
+private fun testCacheEntries() {
+    println("\n>>> testCacheEntries")
+    check("strong unchanged", com.subtitlesuite.config.LowRamPolicy.cacheEntries(128, false) == 128)
+    check("lite divides", com.subtitlesuite.config.LowRamPolicy.cacheEntries(128, true) == 42)
+    check("lite floor", com.subtitlesuite.config.LowRamPolicy.cacheEntries(16, true) == 8)
+    check("scale strong", com.subtitlesuite.config.LowRamPolicy.sourceCacheScale(false) == 1)
+    check("scale lite", com.subtitlesuite.config.LowRamPolicy.sourceCacheScale(true) == 3)
+}
+
 private fun testSharedHttpReusesClients() {
     println("\n>>> testSharedHttpReusesClients")
     val a = com.subtitlesuite.util.SharedHttp.client(20)
@@ -405,6 +414,7 @@ fun main() {
         testAnime47SubtitleHeaders()
         testCrashEvidenceExplain()
         testSharedHttpReusesClients()
+        testCacheEntries()
         testTrackQueueBound()
         testDeferDecision()
     } catch (t: Throwable) {
