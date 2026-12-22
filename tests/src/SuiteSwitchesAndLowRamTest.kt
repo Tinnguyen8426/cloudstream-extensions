@@ -212,6 +212,15 @@ private fun testSharedMapperIsSingleton() {
     check("mapper identity stable", AiJson.mapper === AiJson.mapper)
 }
 
+private fun testSharedHttpReusesClients() {
+    println("\n>>> testSharedHttpReusesClients")
+    val a = com.subtitlesuite.util.SharedHttp.client(20)
+    val b = com.subtitlesuite.util.SharedHttp.client(20)
+    val c = com.subtitlesuite.util.SharedHttp.client(60)
+    check("same timeout same client", a === b)
+    check("different timeout different client", a !== c)
+}
+
 private fun testCrashEvidenceExplain() {
     println("\n>>> testCrashEvidenceExplain")
     check("missing says killed/native", com.subtitlesuite.config.CrashEvidence.explainMissing(null).contains("kill"))
@@ -395,6 +404,7 @@ fun main() {
         testFolderCacheSize()
         testAnime47SubtitleHeaders()
         testCrashEvidenceExplain()
+        testSharedHttpReusesClients()
         testTrackQueueBound()
         testDeferDecision()
     } catch (t: Throwable) {

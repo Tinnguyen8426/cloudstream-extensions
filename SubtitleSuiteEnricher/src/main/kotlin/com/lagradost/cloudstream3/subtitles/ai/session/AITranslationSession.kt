@@ -359,14 +359,8 @@ class AITranslationSession(
             return words.size >= 3 || stripped.length > 12
         }
 
-        private val fallbackClient: okhttp3.OkHttpClient by lazy {
-            okhttp3.OkHttpClient.Builder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(20, TimeUnit.SECONDS)
-                .followRedirects(true)
-                .followSslRedirects(true)
-                .build()
-        }
+        private val fallbackClient: okhttp3.OkHttpClient
+            get() = com.subtitlesuite.util.SharedHttp.client(20)
     }
 
     private val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
