@@ -331,6 +331,13 @@ private fun testFolderCacheSize() {
     check("lite 6", com.subtitlesuite.config.LowRamPolicy.kitsunekkoFolderCacheSize(true) == 6)
 }
 
+private fun testMayPreferDuringBoot() {
+    println("\n>>> testMayPreferDuringBoot")
+    check("strong unchanged", com.subtitlesuite.config.LowRamPolicy.mayPreferTrackDuringBoot(liteMode = false, bootGuardActive = true))
+    check("lite defers during boot", !com.subtitlesuite.config.LowRamPolicy.mayPreferTrackDuringBoot(liteMode = true, bootGuardActive = true))
+    check("lite after boot", com.subtitlesuite.config.LowRamPolicy.mayPreferTrackDuringBoot(liteMode = true, bootGuardActive = false))
+}
+
 private fun testSourceTimeout() {
     println("\n>>> testSourceTimeout")
     check("strong = budget", com.subtitlesuite.config.LowRamPolicy.sourceTimeoutMs(4500L, liteMode = false) == 4500L)
@@ -451,6 +458,7 @@ fun main() {
         testShouldDeferEmission()
         testShouldPollManualButton()
         testSourceTimeout()
+        testMayPreferDuringBoot()
         testFolderCacheSize()
         testAnime47SubtitleHeaders()
         testCrashEvidenceExplain()

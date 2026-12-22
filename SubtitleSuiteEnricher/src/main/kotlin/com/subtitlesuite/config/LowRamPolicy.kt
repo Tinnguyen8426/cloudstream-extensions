@@ -150,6 +150,16 @@ object LowRamPolicy {
         "src:fail"
     )
 
+    /**
+     * Whether a track may be preferred (and the player reloaded to pick it)
+     * right now. Lite devices never rebuild the player while it is still
+     * booting - that rebuild is the biggest allocation spike inside the
+     * no-stack-trace crash window; the track is still added to the list and can
+     * be selected later. Strong devices keep the old behavior.
+     */
+    fun mayPreferTrackDuringBoot(liteMode: Boolean, bootGuardActive: Boolean): Boolean =
+        !(liteMode && bootGuardActive)
+
     /** Kitsunekko keeps scraped folder HTML in RAM; lite devices keep fewer pages. */
     fun kitsunekkoFolderCacheSize(liteMode: Boolean): Int = if (liteMode) 6 else 16
 

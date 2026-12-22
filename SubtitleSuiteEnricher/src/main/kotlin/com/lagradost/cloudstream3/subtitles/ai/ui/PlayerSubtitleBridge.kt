@@ -568,6 +568,18 @@ object PlayerSubtitleBridge {
                 }
                 com.subtitlesuite.config.SuiteDiagnostics.mark("prefer:add")
 
+                if (!com.subtitlesuite.config.LowRamPolicy.mayPreferTrackDuringBoot(
+                        liteMode = com.subtitlesuite.config.SuiteConfig.liteModeEnabled,
+                        bootGuardActive = bootGuardActive()
+                    )) {
+                    // Lite device during player boot: the track is in the list, but
+                    // rebuilding the media pipeline now is the riskiest allocation
+                    // spike of the whole handoff window. Select it manually instead.
+                    com.subtitlesuite.config.SuiteDiagnostics.mark("prefer:deferred")
+                    logI("Track '${subFile.lang}' added to the list; preference deferred until the player finishes booting (lite).")
+                    return@runOnMain
+                }
+
                 if (player == null) {
                     logW("Player unresolved; '${subFile.lang}' added to the list only (select manually).")
                     return@runOnMain
