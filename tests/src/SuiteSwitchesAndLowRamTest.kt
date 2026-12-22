@@ -346,10 +346,14 @@ private fun testMemoryEvidence() {
 
 private fun testPollNeedsUiScan() {
     println("\n>>> testPollNeedsUiScan")
-    check("strong always scans", com.subtitlesuite.config.LowRamPolicy.pollNeedsUiScan(liteMode = false, sessionActive = false, manualButtonVisible = false))
-    check("lite idle skips", !com.subtitlesuite.config.LowRamPolicy.pollNeedsUiScan(liteMode = true, sessionActive = false, manualButtonVisible = false))
-    check("lite session scans", com.subtitlesuite.config.LowRamPolicy.pollNeedsUiScan(liteMode = true, sessionActive = true, manualButtonVisible = false))
-    check("lite manual button scans", com.subtitlesuite.config.LowRamPolicy.pollNeedsUiScan(liteMode = true, sessionActive = false, manualButtonVisible = true))
+    check("strong always scans", com.subtitlesuite.config.LowRamPolicy.pollNeedsUiScan(liteMode = false, sessionActive = false, manualButtonVisible = false, bootGuardActive = false))
+    check("lite idle skips", !com.subtitlesuite.config.LowRamPolicy.pollNeedsUiScan(liteMode = true, sessionActive = false, manualButtonVisible = false, bootGuardActive = false))
+    check("lite session scans", com.subtitlesuite.config.LowRamPolicy.pollNeedsUiScan(liteMode = true, sessionActive = true, manualButtonVisible = false, bootGuardActive = false))
+    check("lite manual button scans", com.subtitlesuite.config.LowRamPolicy.pollNeedsUiScan(liteMode = true, sessionActive = false, manualButtonVisible = true, bootGuardActive = false))
+    // During the boot guard nothing may walk the fragment tree on lite, even with a session:
+    // that walk is the only main-thread work of ours left in the crash window.
+    check("lite boot guard blocks scan", !com.subtitlesuite.config.LowRamPolicy.pollNeedsUiScan(liteMode = true, sessionActive = true, manualButtonVisible = true, bootGuardActive = true))
+    check("strong boot guard keeps scan", com.subtitlesuite.config.LowRamPolicy.pollNeedsUiScan(liteMode = false, sessionActive = false, manualButtonVisible = false, bootGuardActive = true))
 }
 
 private fun testUiScanGate() {

@@ -148,7 +148,8 @@ class SubtitleSuitePlugin : Plugin() {
                     val needsScan = com.subtitlesuite.config.LowRamPolicy.pollNeedsUiScan(
                         liteMode = com.subtitlesuite.config.SuiteConfig.liteModeEnabled,
                         sessionActive = sessionActive,
-                        manualButtonVisible = manualVisible
+                        manualButtonVisible = manualVisible,
+                        bootGuardActive = try { PlayerSubtitleBridge.bootGuardActive() } catch (_: Throwable) { true }
                     )
                     if (lastScanDecision != needsScan) {
                         lastScanDecision = needsScan

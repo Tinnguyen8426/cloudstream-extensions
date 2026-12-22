@@ -241,11 +241,15 @@ object LowRamPolicy {
     /**
      * Whether the poller tick needs the (main-thread) player UI scan at all.
      * On lite devices nothing can be on screen without an AI session or the
-     * manual button, so the scan is skipped and the player boot window stays
-     * free of periodic fragment walks. Strong devices keep the old cadence.
+     * manual button, and during the player boot guard nothing at all may walk
+     * the fragment tree - that window is where the TV dies. Strong devices
+     * keep the old cadence.
      */
-    fun pollNeedsUiScan(liteMode: Boolean, sessionActive: Boolean, manualButtonVisible: Boolean): Boolean =
-        !liteMode || sessionActive || manualButtonVisible
+    fun pollNeedsUiScan(liteMode: Boolean, sessionActive: Boolean, manualButtonVisible: Boolean, bootGuardActive: Boolean): Boolean {
+        if (!liteMode) return true
+        if (bootGuardActive) return false
+        return sessionActive || manualButtonVisible
+    }
 
     /**
      * Subtitle emissions are held back while the player boots: each emitted track
