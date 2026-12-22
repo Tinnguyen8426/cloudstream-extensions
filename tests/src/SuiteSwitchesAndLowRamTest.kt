@@ -212,6 +212,16 @@ private fun testSharedMapperIsSingleton() {
     check("mapper identity stable", AiJson.mapper === AiJson.mapper)
 }
 
+private fun testWatchdogKeepsWatching() {
+    println("\n>>> testWatchdogKeepsWatching")
+    val src = java.io.File("SubtitleSuiteEnricher/src/main/kotlin/com/subtitlesuite/SubtitleSuitePlugin.kt").readText()
+    val fn = src.substringAfter("private fun startBootWatchdog").substringBefore("override fun beforeUnload")
+    check("watchdog body found", fn.isNotBlank())
+    // The watchdog must never exit the loop on an idle tick: at plugin load no boot
+    // window exists yet, so exiting there kills it before the first playback.
+    check("watchdog never exits the loop", !fn.contains("return@launch"), fn)
+}
+
 private fun testHudThrottle() {
     println("\n>>> testHudThrottle")
     check("strong every update", com.subtitlesuite.config.LowRamPolicy.hudUpdateIntervalMs(false) == 0L)
@@ -436,6 +446,7 @@ fun main() {
         testCacheEntries()
         testScrapeStageOrder()
         testHudThrottle()
+        testWatchdogKeepsWatching()
         testTrackQueueBound()
         testDeferDecision()
     } catch (t: Throwable) {

@@ -110,7 +110,7 @@ class SubtitleSuitePlugin : Plugin() {
             }
         }
 
-        startBootWatchdog(appCtx)
+        startBootWatchdog()
 
         if (TranslatorConfig.isEnabled) {
             manualButtonJob = pluginScope.launch {
@@ -154,16 +154,20 @@ class SubtitleSuitePlugin : Plugin() {
         logI("Subtitle Suite Plugin loaded (stremioMode=${StremioConfig.langMode}, addons=${StremioConfig.getCustomAddonsList().size}, subsense=${StremioSubScraper.isSubSenseEnabled})")
     }
 
-    private fun startBootWatchdog(ctx: Context) {
+    private fun startBootWatchdog() {
         pluginScope.launch {
             try {
+                var lastVerdict: String? = null
                 while (isActive) {
                     delay(3000L)
-                    // Only watch while a boot window is open or a reload is pending;
-                    // otherwise there is nothing to detect and the scan would run forever.
+                    // Keeps watching for the whole plugin lifetime: at load time no boot
+                    // window exists yet, so an idle exit would kill it before playback.
                     val guardActive = PlayerSubtitleBridge.bootGuardActive()
                     val reloadPending = PlayerSubtitleBridge.reloadRequestedSinceBoot()
-                    if (!guardActive && !reloadPending) return@launch
+                    if (!guardActive && !reloadPending) {
+                        lastVerdict = null
+                        continue
+                    }
                     val active = try {
                         PlayerSubtitleBridge.readPlayerUiStateCooperative().active
                     } catch (_: Throwable) {
@@ -174,10 +178,10 @@ class SubtitleSuitePlugin : Plugin() {
                         playerActive = active,
                         reloadRequested = reloadPending
                     )
-                    if (verdict == "wait" || verdict == "idle") continue
+                    if (verdict == "wait" || verdict == "idle" || verdict == lastVerdict) continue
+                    lastVerdict = verdict
                     com.subtitlesuite.config.SuiteDiagnostics.mark(verdict)
                     PlayerSubtitleBridge.clearReloadRequested()
-                    return@launch
                 }
             } catch (_: Throwable) {}
         }
