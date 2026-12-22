@@ -459,6 +459,10 @@ class AITranslationSession(
     @Volatile
     private var translationJob: Job? = null
 
+    /** True while a translation job is actually running. */
+    val isTranslationActive: Boolean
+        get() = translationJob?.isActive == true
+
     @Volatile
     var activeContextWindow: DialogueContextWindow? = null
         private set

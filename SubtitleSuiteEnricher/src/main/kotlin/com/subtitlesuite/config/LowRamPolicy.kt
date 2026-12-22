@@ -152,6 +152,15 @@ object LowRamPolicy {
     )
 
     /**
+     * An auto-mode session with nothing accepted and no translation running has
+     * no work left: on lite devices it is cancelled at handoff instead of
+     * holding its scope, gate coroutine and server registration through the
+     * boot window. Manual mode is left alone (the user may still press Dịch).
+     */
+    fun shouldCancelIdleSession(liteMode: Boolean, manualMode: Boolean, acceptedCandidates: Int, translationActive: Boolean): Boolean =
+        liteMode && !manualMode && acceptedCandidates == 0 && !translationActive
+
+    /**
      * The loopback AI subtitle server only earns its threads when a translation
      * can actually start: AI enabled and a key or a custom local endpoint.
      */

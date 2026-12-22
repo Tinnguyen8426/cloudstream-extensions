@@ -415,6 +415,18 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
         // The player is about to be created: no reloads until it has booted.
         com.subtitlesuite.config.SuiteDiagnostics.mark("handoff")
         try {
+            val idleSession = ai != null && com.subtitlesuite.config.LowRamPolicy.shouldCancelIdleSession(
+                liteMode = com.subtitlesuite.config.SuiteConfig.liteModeEnabled,
+                manualMode = ai.isManualMode,
+                acceptedCandidates = ai.acceptedCandidateCount,
+                translationActive = ai.translationActive
+            )
+            if (idleSession) {
+                com.subtitlesuite.config.SuiteDiagnostics.mark("session:idle-cancel")
+                ai.cancel()
+            }
+        } catch (_: Throwable) {}
+        try {
             com.subtitlesuite.config.SuiteDiagnostics.memory(
                 TranslatorConfig.appContext?.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
             )

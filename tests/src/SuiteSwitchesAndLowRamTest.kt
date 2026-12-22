@@ -334,6 +334,15 @@ private fun testFolderCacheSize() {
     check("lite 6", com.subtitlesuite.config.LowRamPolicy.kitsunekkoFolderCacheSize(true) == 6)
 }
 
+private fun testShouldCancelIdleSession() {
+    println("\n>>> testShouldCancelIdleSession")
+    check("lite idle auto cancels", com.subtitlesuite.config.LowRamPolicy.shouldCancelIdleSession(liteMode = true, manualMode = false, acceptedCandidates = 0, translationActive = false))
+    check("strong keeps session", !com.subtitlesuite.config.LowRamPolicy.shouldCancelIdleSession(liteMode = false, manualMode = false, acceptedCandidates = 0, translationActive = false))
+    check("manual keeps session", !com.subtitlesuite.config.LowRamPolicy.shouldCancelIdleSession(liteMode = true, manualMode = true, acceptedCandidates = 0, translationActive = false))
+    check("candidates keep session", !com.subtitlesuite.config.LowRamPolicy.shouldCancelIdleSession(liteMode = true, manualMode = false, acceptedCandidates = 1, translationActive = false))
+    check("active translation keeps session", !com.subtitlesuite.config.LowRamPolicy.shouldCancelIdleSession(liteMode = true, manualMode = false, acceptedCandidates = 0, translationActive = true))
+}
+
 private fun testLocalServerPolicy() {
     println("\n>>> testLocalServerPolicy")
     check("no key no server", !com.subtitlesuite.config.LowRamPolicy.shouldStartLocalServer(aiEnabled = true, hasApiKey = false, hasCustomUrl = false))
@@ -507,6 +516,7 @@ fun main() {
         testPollNeedsUiScan()
         testMemoryEvidence()
         testLocalServerPolicy()
+        testShouldCancelIdleSession()
         testFolderCacheSize()
         testAnime47SubtitleHeaders()
         testCrashEvidenceExplain()

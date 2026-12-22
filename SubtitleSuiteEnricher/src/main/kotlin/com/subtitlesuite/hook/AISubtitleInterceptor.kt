@@ -103,6 +103,14 @@ class AISubtitleInterceptor private constructor(
     private val firstAcceptedCandidate = AtomicReference<SubtitleFile?>(null)
     val capturedLinks = CopyOnWriteArrayList<ExtractorLink>()
 
+    /** Accepted candidates so far (0 means the session has no work queued). */
+    val acceptedCandidateCount: Int
+        get() = try { session.acceptedCandidateCount } catch (_: Throwable) { 0 }
+
+    /** True while a translation job is actually running. */
+    val translationActive: Boolean
+        get() = try { session.isTranslationActive } catch (_: Throwable) { false }
+
     fun beginLoadLinksWindow() {
         try { session.beginLoadLinksWindow() } catch (_: Throwable) {}
     }
