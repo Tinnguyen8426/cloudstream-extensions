@@ -49,6 +49,23 @@ object TranslationProgressHUD {
     private var dismissRunnable: Runnable? = null
     @Volatile
     private var onCancelCallback: (() -> Unit)? = null
+    @Volatile
+    private var lastUiUpdateMs: Long = 0L
+
+    /** Pure throttle rule: an update is accepted once [intervalMs] elapsed. */
+    fun shouldAcceptUpdate(lastUpdateMs: Long, nowMs: Long, intervalMs: Long): Boolean =
+        intervalMs <= 0L || nowMs - lastUpdateMs >= intervalMs
+
+    /** Applies [shouldAcceptUpdate] with the lite/strong interval and records the accepted time. */
+    private fun acceptUpdateNow(): Boolean {
+        val interval = com.subtitlesuite.config.LowRamPolicy.hudUpdateIntervalMs(
+            com.subtitlesuite.config.SuiteConfig.liteModeEnabled
+        )
+        val now = try { android.os.SystemClock.uptimeMillis() } catch (_: Throwable) { System.currentTimeMillis() }
+        if (!shouldAcceptUpdate(lastUiUpdateMs, now, interval)) return false
+        lastUiUpdateMs = now
+        return true
+    }
 
     /**
      * Safely executes an action on the Android main UI thread with headless JVM fallback.
@@ -102,7 +119,7 @@ object TranslationProgressHUD {
                 ?: return
 
             try {
-                if (act.isFinishing) return
+                if (act.isFinishing || act.isDestroyed) return
             } catch (_: Throwable) {}
 
             runOnMainThread(act) {
@@ -156,6 +173,7 @@ object TranslationProgressHUD {
         try {
             if (!TranslatorConfig.showProgressHUD && hudViewRef?.get() == null) return
             val act = activityRef?.get() ?: return
+            if (!acceptUpdateNow()) return
 
             runOnMainThread(act) {
                 try {
@@ -185,6 +203,7 @@ object TranslationProgressHUD {
         try {
             if (!TranslatorConfig.showProgressHUD && hudViewRef?.get() == null) return
             val act = activityRef?.get() ?: return
+            if (!acceptUpdateNow()) return
 
             runOnMainThread(act) {
                 try {

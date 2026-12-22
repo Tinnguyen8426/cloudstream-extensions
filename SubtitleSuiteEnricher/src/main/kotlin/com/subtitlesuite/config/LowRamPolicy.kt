@@ -128,6 +128,13 @@ object LowRamPolicy {
     }
 
     /**
+     * Minimum gap between HUD UI updates: 0 on strong devices (every update),
+     * 1 s in lite mode so chunk-by-chunk progress cannot flood the main thread
+     * while the player boots.
+     */
+    fun hudUpdateIntervalMs(liteMode: Boolean): Long = if (liteMode) 1000L else 0L
+
+    /**
      * Stage prefixes recorded across the scrape chain so a TV report localizes
      * a missing subtitle to one source and one failure kind.
      */

@@ -212,6 +212,15 @@ private fun testSharedMapperIsSingleton() {
     check("mapper identity stable", AiJson.mapper === AiJson.mapper)
 }
 
+private fun testHudThrottle() {
+    println("\n>>> testHudThrottle")
+    check("strong every update", com.subtitlesuite.config.LowRamPolicy.hudUpdateIntervalMs(false) == 0L)
+    check("lite throttled", com.subtitlesuite.config.LowRamPolicy.hudUpdateIntervalMs(true) == 1000L)
+    check("accepts after interval", com.lagradost.cloudstream3.subtitles.ai.ui.TranslationProgressHUD.shouldAcceptUpdate(1000, 2001, 1000))
+    check("rejects inside interval", !com.lagradost.cloudstream3.subtitles.ai.ui.TranslationProgressHUD.shouldAcceptUpdate(1000, 1500, 1000))
+    check("zero interval accepts all", com.lagradost.cloudstream3.subtitles.ai.ui.TranslationProgressHUD.shouldAcceptUpdate(1000, 1000, 0))
+}
+
 private fun testScrapeStageOrder() {
     println("\n>>> testScrapeStageOrder")
     val srcRoot = java.io.File("SubtitleSuiteEnricher/src/main/kotlin")
@@ -426,6 +435,7 @@ fun main() {
         testSharedHttpReusesClients()
         testCacheEntries()
         testScrapeStageOrder()
+        testHudThrottle()
         testTrackQueueBound()
         testDeferDecision()
     } catch (t: Throwable) {

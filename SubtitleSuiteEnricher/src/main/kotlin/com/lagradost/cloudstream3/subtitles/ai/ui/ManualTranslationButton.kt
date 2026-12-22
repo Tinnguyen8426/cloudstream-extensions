@@ -176,6 +176,7 @@ object ManualTranslationButton {
     private fun currentActivity(): Activity? = try { CommonActivity.activity } catch (_: Throwable) { null }
 
     private fun ensureView(activity: Activity): LinearLayout? {
+        if (activity.isFinishing || activity.isDestroyed) return null
         val decor = try {
             activity.window?.decorView as? ViewGroup
         } catch (_: Throwable) {
