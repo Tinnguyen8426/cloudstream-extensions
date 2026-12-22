@@ -325,9 +325,13 @@ private fun testFolderCacheSize() {
 
 private fun testSourceTimeout() {
     println("\n>>> testSourceTimeout")
-    check("strong = budget", com.subtitlesuite.config.LowRamPolicy.sourceTimeoutMs(4500L) == 4500L)
-    check("lite = budget", com.subtitlesuite.config.LowRamPolicy.sourceTimeoutMs(2000L) == 2000L)
-    check("never negative", com.subtitlesuite.config.LowRamPolicy.sourceTimeoutMs(-5L) == 0L)
+    check("strong = budget", com.subtitlesuite.config.LowRamPolicy.sourceTimeoutMs(4500L, liteMode = false) == 4500L)
+    check("lite keeps a full HTTP window", com.subtitlesuite.config.LowRamPolicy.sourceTimeoutMs(2000L, liteMode = true) >= 6000L)
+    check("lite never shortens a bigger budget", com.subtitlesuite.config.LowRamPolicy.sourceTimeoutMs(8000L, liteMode = true) == 8000L)
+    check("never negative", com.subtitlesuite.config.LowRamPolicy.sourceTimeoutMs(-5L, liteMode = false) == 0L)
+    check("join keeps budget with many sources", com.subtitlesuite.config.LowRamPolicy.scrapeJoinBudgetMs(2000L, liteMode = true, sourceCount = 3) == 2000L)
+    check("join gives the only source its window", com.subtitlesuite.config.LowRamPolicy.scrapeJoinBudgetMs(2000L, liteMode = true, sourceCount = 1) >= 6000L)
+    check("join strong unchanged", com.subtitlesuite.config.LowRamPolicy.scrapeJoinBudgetMs(4500L, liteMode = false, sourceCount = 1) == 4500L)
 }
 
 private fun testShouldPollManualButton() {

@@ -232,7 +232,10 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
             if (!flag.compareAndSet(false, true)) return
             val job = sourceScope.launch {
                 try {
-                    val timeoutMs = com.subtitlesuite.config.LowRamPolicy.sourceTimeoutMs(scrapeBudgetMs())
+                    val timeoutMs = com.subtitlesuite.config.LowRamPolicy.sourceTimeoutMs(
+                        scrapeBudgetMs(),
+                        com.subtitlesuite.config.SuiteConfig.liteModeEnabled
+                    )
                     val tracks = withTimeoutOrNull(timeoutMs) { block() } ?: run {
                         com.subtitlesuite.config.SuiteDiagnostics.mark("src:timeout $sourceName")
                         logW(TAG, "Source '$sourceName' timed out after ${timeoutMs}ms for '$providerName'")
@@ -379,7 +382,13 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
         }
 
         val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000
-        val remainingMs = (scrapeBudgetMs() - elapsedMs).coerceAtLeast(0L)
+        val remainingMs = (
+            com.subtitlesuite.config.LowRamPolicy.scrapeJoinBudgetMs(
+                scrapeBudgetMs(),
+                com.subtitlesuite.config.SuiteConfig.liteModeEnabled,
+                sourceJobs.size
+            ) - elapsedMs
+        ).coerceAtLeast(0L)
         if (sourceJobs.isNotEmpty() && remainingMs > 0) {
             withTimeoutOrNull(remainingMs) {
                 for (job in sourceJobs) {

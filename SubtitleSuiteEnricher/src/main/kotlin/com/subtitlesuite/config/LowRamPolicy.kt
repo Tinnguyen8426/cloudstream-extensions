@@ -168,8 +168,27 @@ object LowRamPolicy {
      * whole scrape budget; the outer join in loadLinks still caps the total, so a
      * hung network call can never outlive the budget (observed: 11.7 s against a
      * 4.5 s budget).
+     *
+     * In lite mode the budget (2 s) is shorter than one Anime47 HTTP call
+     * (10 s), which killed slow-but-healthy scrapes (`src:timeout anime47` and
+     * the block still finishing afterwards). One source always gets at least a
+     * full 6 s window, never less than the configured budget.
      */
-    fun sourceTimeoutMs(scrapeBudgetMs: Long): Long = scrapeBudgetMs.coerceAtLeast(0L)
+    fun sourceTimeoutMs(scrapeBudgetMs: Long, liteMode: Boolean): Long {
+        val budget = scrapeBudgetMs.coerceAtLeast(0L)
+        return if (liteMode) maxOf(budget, 6000L) else budget
+    }
+
+    /**
+     * How long loadLinks may wait for its sources before handing off. The
+     * per-source window above is only useful if the join honors it: when lite
+     * mode has exactly one source enabled (the Anime47-only case), the join
+     * waits one full HTTP window instead of the 2 s budget.
+     */
+    fun scrapeJoinBudgetMs(scrapeBudgetMs: Long, liteMode: Boolean, sourceCount: Int): Long {
+        val budget = scrapeBudgetMs.coerceAtLeast(0L)
+        return if (liteMode && sourceCount <= 1) maxOf(budget, 6000L) else budget
+    }
 
     /**
      * What the deferred-emission drain may do when it finally runs on the main
