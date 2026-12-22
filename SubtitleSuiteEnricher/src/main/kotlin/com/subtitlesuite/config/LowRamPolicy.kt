@@ -144,6 +144,7 @@ object LowRamPolicy {
         "anime47:http-",
         "anime47:parse-fail",
         "anime47:watch-empty",
+        "anime47:cancelled",
         "kitsun:",
         "stremio:",
         "src:timeout",

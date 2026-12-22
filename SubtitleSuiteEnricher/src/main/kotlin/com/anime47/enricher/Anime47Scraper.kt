@@ -86,6 +86,9 @@ object Anime47Scraper {
             } else {
                 emptyList()
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            com.subtitlesuite.config.SuiteDiagnostics.mark("anime47:cancelled")
+            throw e
         } catch (e: Throwable) {
             e.printStackTrace()
             emptyList()
@@ -147,6 +150,11 @@ object Anime47Scraper {
                 com.subtitlesuite.config.SuiteDiagnostics.mark("anime47:http-${response.code} episodes")
                 emptyList()
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // Never swallow cancellation: the scrape was cut by a timeout or a
+            // finished video, which is not a parse failure and must stop the block.
+            com.subtitlesuite.config.SuiteDiagnostics.mark("anime47:cancelled")
+            throw e
         } catch (e: Throwable) {
             com.subtitlesuite.config.SuiteDiagnostics.mark("anime47:parse-fail episodes ${e.javaClass.simpleName}")
             e.printStackTrace()
@@ -222,6 +230,9 @@ object Anime47Scraper {
                 com.subtitlesuite.config.SuiteDiagnostics.mark("anime47:http-${response.code} watch")
                 emptyList()
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            com.subtitlesuite.config.SuiteDiagnostics.mark("anime47:cancelled")
+            throw e
         } catch (e: Throwable) {
             com.subtitlesuite.config.SuiteDiagnostics.mark("anime47:parse-fail watch ${e.javaClass.simpleName}")
             e.printStackTrace()
