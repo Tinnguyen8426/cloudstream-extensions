@@ -212,6 +212,16 @@ private fun testSharedMapperIsSingleton() {
     check("mapper identity stable", AiJson.mapper === AiJson.mapper)
 }
 
+private fun testScrapeStageOrder() {
+    println("\n>>> testScrapeStageOrder")
+    val srcRoot = java.io.File("SubtitleSuiteEnricher/src/main/kotlin")
+    val allSrc = srcRoot.walkTopDown().filter { it.isFile && it.name.endsWith(".kt") }
+        .joinToString("\n") { it.readText() }
+    for (stage in com.subtitlesuite.config.LowRamPolicy.scrapeStageOrder()) {
+        check("scrape stage emitted: $stage", allSrc.contains("\"$stage"))
+    }
+}
+
 private fun testCacheEntries() {
     println("\n>>> testCacheEntries")
     check("strong unchanged", com.subtitlesuite.config.LowRamPolicy.cacheEntries(128, false) == 128)
@@ -415,6 +425,7 @@ fun main() {
         testCrashEvidenceExplain()
         testSharedHttpReusesClients()
         testCacheEntries()
+        testScrapeStageOrder()
         testTrackQueueBound()
         testDeferDecision()
     } catch (t: Throwable) {

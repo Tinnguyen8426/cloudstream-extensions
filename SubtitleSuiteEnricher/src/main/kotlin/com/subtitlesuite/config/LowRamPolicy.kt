@@ -127,6 +127,18 @@ object LowRamPolicy {
         return isLowRamDevice || memoryClassMb <= 192 || maxHeapMb <= 192L
     }
 
+    /**
+     * Stage prefixes recorded across the scrape chain so a TV report localizes
+     * a missing subtitle to one source and one failure kind.
+     */
+    fun scrapeStageOrder(): List<String> = listOf(
+        "anime47:",
+        "kitsun:",
+        "stremio:",
+        "src:timeout",
+        "src:fail"
+    )
+
     /** Kitsunekko keeps scraped folder HTML in RAM; lite devices keep fewer pages. */
     fun kitsunekkoFolderCacheSize(liteMode: Boolean): Int = if (liteMode) 6 else 16
 

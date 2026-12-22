@@ -234,15 +234,18 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
                 try {
                     val timeoutMs = com.subtitlesuite.config.LowRamPolicy.sourceTimeoutMs(scrapeBudgetMs())
                     val tracks = withTimeoutOrNull(timeoutMs) { block() } ?: run {
+                        com.subtitlesuite.config.SuiteDiagnostics.mark("src:timeout $sourceName")
                         logW(TAG, "Source '$sourceName' timed out after ${timeoutMs}ms for '$providerName'")
                         emptyList()
                     }
+                    com.subtitlesuite.config.SuiteDiagnostics.mark("src:done $sourceName n=${tracks.size}")
                     for (track in tracks) {
                         emitSubtitle(track)
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (t: Throwable) {
+                    com.subtitlesuite.config.SuiteDiagnostics.mark("src:fail $sourceName ${t.javaClass.simpleName}")
                     logW(TAG, "Source '$sourceName' failed for '$providerName': ${t.message}")
                 }
             }
@@ -279,7 +282,7 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
                     titles = titles,
                     targetEpisode = episode,
                     context = ctx
-                )
+                ).also { tracks -> com.subtitlesuite.config.SuiteDiagnostics.mark("kitsun:${tracks.size}") }
             }
 
             if (enabledSourceNames().contains("stremio")) startSource("stremio") {
@@ -290,6 +293,7 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
                     year = desc.year,
                     alternativeTitles = desc.altTitles
                 ).map { track -> SubtitleFile(lang = track.lang, url = track.url) }
+                    .also { tracks -> com.subtitlesuite.config.SuiteDiagnostics.mark("stremio:${tracks.size}") }
             }
         }
 

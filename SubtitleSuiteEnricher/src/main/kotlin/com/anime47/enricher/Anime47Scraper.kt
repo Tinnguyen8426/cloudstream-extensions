@@ -260,6 +260,7 @@ object Anime47Scraper {
         }
 
         if (searchResults.isEmpty()) {
+            com.subtitlesuite.config.SuiteDiagnostics.mark("anime47:search-miss")
             return emptyList()
         }
 
@@ -267,15 +268,25 @@ object Anime47Scraper {
         val matchedAnime = Anime47Matcher.rankSearchResults(
             listOf(originalTitle) + parsedAltTitles,
             searchResults
-        ) ?: return emptyList()
+        )
+        if (matchedAnime == null) {
+            com.subtitlesuite.config.SuiteDiagnostics.mark("anime47:rank-miss")
+            return emptyList()
+        }
 
         // 4. Get anime episodes
         val episodes = getEpisodes(matchedAnime.id)
-        if (episodes.isEmpty()) return emptyList()
+        if (episodes.isEmpty()) {
+            com.subtitlesuite.config.SuiteDiagnostics.mark("anime47:api-fail episodes")
+            return emptyList()
+        }
 
         // 5. Find matching episode
         val matchedEpisode = Anime47Matcher.findMatchingEpisode(episodeNum, episodes)
-            ?: return emptyList()
+        if (matchedEpisode == null) {
+            com.subtitlesuite.config.SuiteDiagnostics.mark("anime47:ep-miss ep=$episodeNum")
+            return emptyList()
+        }
 
         // 6. Fetch subtitle tracks
         val tracks = getEpisodeSubtitles(matchedEpisode.id)
