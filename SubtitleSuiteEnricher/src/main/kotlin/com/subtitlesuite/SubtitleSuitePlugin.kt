@@ -95,7 +95,11 @@ class SubtitleSuitePlugin : Plugin() {
             }
         }
 
-        if (TranslatorConfig.isEnabled) {
+        if (com.subtitlesuite.config.LowRamPolicy.shouldStartLocalServer(
+                aiEnabled = TranslatorConfig.isEnabled,
+                hasApiKey = TranslatorConfig.apiKey.isNotBlank(),
+                hasCustomUrl = TranslatorConfig.customBaseUrl.isNotBlank()
+            )) {
             try {
                 val aiPort = AITranslatorLocalServer.start(appCtx)
                 logI("AITranslatorLocalServer active on port: $aiPort")

@@ -88,8 +88,13 @@ object AITranslatorLocalServer {
 
             // Each client may block up to 60s waiting for the session to produce a
             // file, so the pool must exceed the number of concurrent waiters:
-            // 8 slots keep player file requests from queueing behind stalls.
-            val executor = Executors.newFixedThreadPool(8) { runnable ->
+            // 8 slots keep player file requests from queueing behind stalls on
+            // strong devices; lite devices run a much smaller pool.
+            val executor = Executors.newFixedThreadPool(
+                com.subtitlesuite.config.LowRamPolicy.localServerWorkerThreads(
+                    com.subtitlesuite.config.SuiteConfig.liteModeEnabled
+                )
+            ) { runnable ->
                 Thread(runnable, "AITranslatorLocalServer-Worker").apply {
                     isDaemon = true
                 }

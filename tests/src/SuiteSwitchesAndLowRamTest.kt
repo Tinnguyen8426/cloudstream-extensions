@@ -334,6 +334,16 @@ private fun testFolderCacheSize() {
     check("lite 6", com.subtitlesuite.config.LowRamPolicy.kitsunekkoFolderCacheSize(true) == 6)
 }
 
+private fun testLocalServerPolicy() {
+    println("\n>>> testLocalServerPolicy")
+    check("no key no server", !com.subtitlesuite.config.LowRamPolicy.shouldStartLocalServer(aiEnabled = true, hasApiKey = false, hasCustomUrl = false))
+    check("api key starts", com.subtitlesuite.config.LowRamPolicy.shouldStartLocalServer(aiEnabled = true, hasApiKey = true, hasCustomUrl = false))
+    check("custom url starts", com.subtitlesuite.config.LowRamPolicy.shouldStartLocalServer(aiEnabled = true, hasApiKey = false, hasCustomUrl = true))
+    check("ai off never starts", !com.subtitlesuite.config.LowRamPolicy.shouldStartLocalServer(aiEnabled = false, hasApiKey = true, hasCustomUrl = true))
+    check("strong workers", com.subtitlesuite.config.LowRamPolicy.localServerWorkerThreads(liteMode = false) == 8)
+    check("lite workers", com.subtitlesuite.config.LowRamPolicy.localServerWorkerThreads(liteMode = true) == 2)
+}
+
 private fun testMemoryEvidence() {
     println("\n>>> testMemoryEvidence")
     check("memory line", com.subtitlesuite.config.LowRamPolicy.memoryLine(120, true, 192) == "mem:avail=120 MB low=true threshold=192 MB")
@@ -496,6 +506,7 @@ fun main() {
         testUiScanGate()
         testPollNeedsUiScan()
         testMemoryEvidence()
+        testLocalServerPolicy()
         testFolderCacheSize()
         testAnime47SubtitleHeaders()
         testCrashEvidenceExplain()

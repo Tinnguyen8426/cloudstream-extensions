@@ -151,6 +151,16 @@ object LowRamPolicy {
         "src:fail"
     )
 
+    /**
+     * The loopback AI subtitle server only earns its threads when a translation
+     * can actually start: AI enabled and a key or a custom local endpoint.
+     */
+    fun shouldStartLocalServer(aiEnabled: Boolean, hasApiKey: Boolean, hasCustomUrl: Boolean): Boolean =
+        aiEnabled && (hasApiKey || hasCustomUrl)
+
+    /** Worker threads for the loopback server: full pool on strong, small on lite. */
+    fun localServerWorkerThreads(liteMode: Boolean): Int = if (liteMode) 2 else 8
+
     /** One diagnostics line for the system memory state at a stage. */
     fun memoryLine(availMb: Long, lowMemory: Boolean, thresholdMb: Long): String =
         "mem:avail=$availMb MB low=$lowMemory threshold=$thresholdMb MB"
