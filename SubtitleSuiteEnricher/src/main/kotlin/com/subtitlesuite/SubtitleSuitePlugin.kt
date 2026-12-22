@@ -158,6 +158,7 @@ class SubtitleSuitePlugin : Plugin() {
         pluginScope.launch {
             try {
                 var lastVerdict: String? = null
+                var playerSeen = false
                 while (isActive) {
                     delay(3000L)
                     // Keeps watching for the whole plugin lifetime: at load time no boot
@@ -166,12 +167,20 @@ class SubtitleSuitePlugin : Plugin() {
                     val reloadPending = PlayerSubtitleBridge.reloadRequestedSinceBoot()
                     if (!guardActive && !reloadPending) {
                         lastVerdict = null
+                        playerSeen = false
                         continue
                     }
                     val active = try {
                         PlayerSubtitleBridge.readPlayerUiStateCooperative().active
                     } catch (_: Throwable) {
                         false
+                    }
+                    // First proof that the player fragment exists inside this boot
+                    // window: the crash log then separates "player never started"
+                    // from "player started and the process died later".
+                    if (guardActive && active && !playerSeen) {
+                        playerSeen = true
+                        com.subtitlesuite.config.SuiteDiagnostics.mark("player:seen")
                     }
                     val verdict = com.subtitlesuite.config.LowRamPolicy.watchdogVerdict(
                         bootGuardActive = guardActive,

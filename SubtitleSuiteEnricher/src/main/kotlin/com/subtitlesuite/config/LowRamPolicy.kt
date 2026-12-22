@@ -250,10 +250,15 @@ object LowRamPolicy {
         "handoff",
         "handoff:done",
         "gate:open",
+        "drain:run",
+        "drain:drop",
         "emit:track",
         "prefer:start",
         "prefer:add",
         "prefer:reload",
         "player:reload"
     )
+
+    /** Observation marks that may happen after the last action stage. */
+    fun decodeObservationStages(): List<String> = listOf("player:seen")
 }

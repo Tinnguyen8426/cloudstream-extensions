@@ -452,9 +452,13 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
                         )
                         when (action) {
                             "repost" -> scheduleDrain()
-                            "drop" -> queue.drain() // discard: belongs to a finished video
+                            "drop" -> {
+                                com.subtitlesuite.config.SuiteDiagnostics.mark("drain:drop")
+                                queue.drain() // discard: belongs to a finished video
+                            }
                             else -> {
                                 val drained = queue.drain()
+                                com.subtitlesuite.config.SuiteDiagnostics.mark("drain:run n=${drained.size}")
                                 for (track in drained) {
                                     try { raw(track) } catch (_: Throwable) {}
                                 }

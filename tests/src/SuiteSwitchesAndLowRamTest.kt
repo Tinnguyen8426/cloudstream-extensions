@@ -310,12 +310,17 @@ private fun testDecodeStageOrder() {
     check("reload last", stages.last() == "player:reload")
     check("prefer phases before reload", stages.indexOf("prefer:start") < stages.indexOf("prefer:reload"))
     check("handoff done before gate", stages.indexOf("handoff:done") < stages.indexOf("gate:open"))
+    // The crash window after handoff must be observable: a player that never
+    // appeared vs one that appeared, and whether the deferred drain ran.
+    check("records player appearance", com.subtitlesuite.config.LowRamPolicy.decodeObservationStages().contains("player:seen"))
+    check("records drain delivery", stages.contains("drain:run"))
+    check("records drain discard", stages.contains("drain:drop"))
     // Every documented stage must actually be emitted by production code,
     // so a renamed or removed mark fails here instead of silently vanishing.
     val srcRoot = java.io.File("SubtitleSuiteEnricher/src/main/kotlin")
     val allSrc = srcRoot.walkTopDown().filter { it.isFile && it.name.endsWith(".kt") }
         .joinToString("\n") { it.readText() }
-    for (stage in stages) {
+    for (stage in stages + com.subtitlesuite.config.LowRamPolicy.decodeObservationStages()) {
         check("stage emitted: $stage", allSrc.contains("\"$stage"))
     }
 }
