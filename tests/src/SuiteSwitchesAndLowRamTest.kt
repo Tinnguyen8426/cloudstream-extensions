@@ -233,11 +233,14 @@ private fun testTrackQueueBound() {
     check("drain clears", q.drain().isEmpty())
 }
 
-private fun testDrainAction() {
-    println("\n>>> testDrainAction")
-    check("drains after boot", com.subtitlesuite.config.LowRamPolicy.drainAction(bootGuardActive = false, capturedGeneration = 3, currentGeneration = 3) == "drain")
-    check("reposts while guard active", com.subtitlesuite.config.LowRamPolicy.drainAction(bootGuardActive = true, capturedGeneration = 3, currentGeneration = 3) == "repost")
-    check("drops on new media", com.subtitlesuite.config.LowRamPolicy.drainAction(bootGuardActive = false, capturedGeneration = 3, currentGeneration = 4) == "drop")
+private fun testDeferDecision() {
+    println("\n>>> testDeferDecision")
+    check("reposts while guard active", com.subtitlesuite.config.LowRamPolicy.deferDecision(bootGuardActive = true, queuedToken = 3, currentToken = 3) == "repost")
+    check("drains after the handoff bump", com.subtitlesuite.config.LowRamPolicy.deferDecision(bootGuardActive = false, queuedToken = 3, currentToken = 3) == "drain")
+    check("drops stale media", com.subtitlesuite.config.LowRamPolicy.deferDecision(bootGuardActive = false, queuedToken = 3, currentToken = 4) == "drop")
+    check("drops stale media even during guard", com.subtitlesuite.config.LowRamPolicy.deferDecision(bootGuardActive = true, queuedToken = 3, currentToken = 4) == "drop")
+    // A track queued during scraping for video 3 must survive the handoff to the player.
+    check("scrape-queued track is not dropped at handoff", com.subtitlesuite.config.LowRamPolicy.deferDecision(bootGuardActive = false, queuedToken = 3, currentToken = 3) != "drop")
 }
 
 private fun testDecodeStageOrder() {
@@ -382,7 +385,7 @@ fun main() {
         testFolderCacheSize()
         testAnime47SubtitleHeaders()
         testTrackQueueBound()
-        testDrainAction()
+        testDeferDecision()
     } catch (t: Throwable) {
         failures.add("UNCAUGHT: ${t.javaClass.name}: ${t.message}")
         failed++

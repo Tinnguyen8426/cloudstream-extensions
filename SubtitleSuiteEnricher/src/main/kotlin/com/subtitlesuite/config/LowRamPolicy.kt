@@ -142,9 +142,13 @@ object LowRamPolicy {
      * What the deferred-emission drain may do when it finally runs on the main
      * thread: deliver ("drain"), wait out an extended boot guard ("repost"), or
      * discard because the media changed under it ("drop").
+     *
+     * The token identifies one video (one loadLinks call), not the player boot
+     * phase: it does not change at handoff, so tracks queued while the sources
+     * were still scraping survive into the player for the same video.
      */
-    fun drainAction(bootGuardActive: Boolean, capturedGeneration: Long, currentGeneration: Long): String {
-        if (capturedGeneration != currentGeneration) return "drop"
+    fun deferDecision(bootGuardActive: Boolean, queuedToken: Long, currentToken: Long): String {
+        if (queuedToken != currentToken) return "drop"
         if (bootGuardActive) return "repost"
         return "drain"
     }

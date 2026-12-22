@@ -476,7 +476,17 @@ object PlayerSubtitleBridge {
 
     @Volatile private var bootGuardUntilMs: Long = 0L
     private val mediaGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+    private val loadLinksToken = java.util.concurrent.atomic.AtomicLong(0L)
     @Volatile private var reloadRequested: Boolean = false
+
+    /**
+     * Marks the start of one loadLinks call (one video) and returns its token.
+     * The token does not change at handoff, so deferred tracks queued while the
+     * sources were scraping still belong to the same video in the player.
+     */
+    fun beginLoadLinks(): Long = loadLinksToken.incrementAndGet()
+
+    fun currentLoadLinksToken(): Long = loadLinksToken.get()
 
     /** Call whenever a new video/session starts; invalidates deferred reloads. */
     fun markNewMediaGeneration(): Long {

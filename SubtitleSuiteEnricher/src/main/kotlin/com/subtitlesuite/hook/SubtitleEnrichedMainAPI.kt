@@ -189,8 +189,9 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
         val providerName = baseApi.name
         com.subtitlesuite.config.SuiteDiagnostics.mark("loadLinks:start $providerName")
         val emittedUrls = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+        val loadToken = try { PlayerSubtitleBridge.beginLoadLinks() } catch (_: Throwable) { 0L }
 
-        val gatedRawCallback = gatedSubtitleCallback(subtitleCallback)
+        val gatedRawCallback = gatedSubtitleCallback(loadToken, subtitleCallback)
 
         val ai = if (TranslatorConfig.isEnabled) {
             try {
@@ -420,10 +421,9 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
      * while the first decode is starting, so emitting during boot is the riskiest
      * action of the whole handoff window.
      */
-    private fun gatedSubtitleCallback(raw: (SubtitleFile) -> Unit): (SubtitleFile) -> Unit {
+    private fun gatedSubtitleCallback(loadToken: Long, raw: (SubtitleFile) -> Unit): (SubtitleFile) -> Unit {
         val queue = com.subtitlesuite.util.BoundedTrackQueue(MAX_DEFERRED_TRACKS)
         val drainScheduled = AtomicBoolean(false)
-        val generationAtSchedule = java.util.concurrent.atomic.AtomicLong(PlayerSubtitleBridge.currentGeneration())
 
         lateinit var scheduleDrain: () -> Unit
         scheduleDrain = {
@@ -432,10 +432,10 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
                 try {
                     android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                         drainScheduled.set(false)
-                        val action = com.subtitlesuite.config.LowRamPolicy.drainAction(
+                        val action = com.subtitlesuite.config.LowRamPolicy.deferDecision(
                             bootGuardActive = PlayerSubtitleBridge.bootGuardActive(),
-                            capturedGeneration = generationAtSchedule.get(),
-                            currentGeneration = PlayerSubtitleBridge.currentGeneration()
+                            queuedToken = loadToken,
+                            currentToken = PlayerSubtitleBridge.currentLoadLinksToken()
                         )
                         when (action) {
                             "repost" -> scheduleDrain()
@@ -463,7 +463,6 @@ open class SubtitleEnrichedMainAPI(var baseApi: MainAPI) : MainAPI() {
                 raw(sf)
             } else {
                 queue.offer(sf)
-                generationAtSchedule.set(PlayerSubtitleBridge.currentGeneration())
                 scheduleDrain()
             }
         }
