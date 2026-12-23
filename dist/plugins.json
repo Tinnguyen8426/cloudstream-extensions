@@ -2,14 +2,14 @@
     {
         "url": "https://raw.githubusercontent.com/Tinnguyen8426/cloudstream-extensions/builds/SubtitleSuiteEnricher.cs3",
         "status": 1,
-        "version": 8,
+        "version": 9,
         "name": "Subtitle Suite Enricher",
         "internalName": "SubtitleSuiteEnricher",
         "authors": [
             "Subtitle Suite"
         ],
         "description": "Bộ phụ đề tổng hợp cho CloudStream: tự động trích xuất và nhúng phụ đề tiếng Việt (Anime47), tiếng Nhật (Kitsunekko), đa ngôn ngữ (Stremio: Kitsu, OpenSubtitles v3, SubSense, Cinemeta, Custom Addons) và dịch phụ đề tự động bằng AI (Gemini, OpenAI, Claude).",
-        "fileSize": 483530,
+        "fileSize": 483552,
         "repositoryUrl": "https://github.com/Tinnguyen8426/cloudstream-extensions",
         "language": "vi",
         "tvTypes": [
@@ -23,6 +23,6 @@
         ],
         "iconUrl": "https://translate.google.com/favicon.ico",
         "apiVersion": 1,
-        "fileHash": "sha256-d42ecfe3a2333352cb5a603091d0e4d6654d26027f28602853930917680de56b"
+        "fileHash": "sha256-584cc7848fc0b1583c363e2b2734920a21903717270a0b21c70201ab671d83ad"
     }
 ]

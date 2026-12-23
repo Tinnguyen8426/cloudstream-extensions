@@ -433,7 +433,8 @@ private fun testSourceTimeout() {
     check("lite keeps a full HTTP window", com.subtitlesuite.config.LowRamPolicy.sourceTimeoutMs(2000L, liteMode = true) >= 6000L)
     check("lite never shortens a bigger budget", com.subtitlesuite.config.LowRamPolicy.sourceTimeoutMs(8000L, liteMode = true) == 8000L)
     check("never negative", com.subtitlesuite.config.LowRamPolicy.sourceTimeoutMs(-5L, liteMode = false) == 0L)
-    check("join keeps budget with many sources", com.subtitlesuite.config.LowRamPolicy.scrapeJoinBudgetMs(2000L, liteMode = true, sourceCount = 3) == 2000L)
+    check("join survives many sources in lite", com.subtitlesuite.config.LowRamPolicy.scrapeJoinBudgetMs(2000L, liteMode = true, sourceCount = 3) >= 6000L)
+    check("join covers the source window", com.subtitlesuite.config.LowRamPolicy.scrapeJoinBudgetMs(2000L, liteMode = true, sourceCount = 3) >= com.subtitlesuite.config.LowRamPolicy.sourceTimeoutMs(2000L, liteMode = true))
     check("join gives the only source its window", com.subtitlesuite.config.LowRamPolicy.scrapeJoinBudgetMs(2000L, liteMode = true, sourceCount = 1) >= 6000L)
     check("join strong unchanged", com.subtitlesuite.config.LowRamPolicy.scrapeJoinBudgetMs(4500L, liteMode = false, sourceCount = 1) == 4500L)
 }

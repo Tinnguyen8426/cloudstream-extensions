@@ -245,13 +245,15 @@ object LowRamPolicy {
 
     /**
      * How long loadLinks may wait for its sources before handing off. The
-     * per-source window above is only useful if the join honors it: when lite
-     * mode has exactly one source enabled (the Anime47-only case), the join
-     * waits one full HTTP window instead of the 2 s budget.
+     * per-source window above is only useful if the join honors it: with all
+     * sources enabled on lite the join used to expire after the 2 s budget and
+     * cancel every source mid-flight (zero tracks delivered, v8 TV run), so
+     * the join always covers at least one full source window.
      */
     fun scrapeJoinBudgetMs(scrapeBudgetMs: Long, liteMode: Boolean, sourceCount: Int): Long {
         val budget = scrapeBudgetMs.coerceAtLeast(0L)
-        return if (liteMode && sourceCount <= 1) maxOf(budget, 6000L) else budget
+        if (sourceCount <= 0) return budget
+        return maxOf(budget, sourceTimeoutMs(scrapeBudgetMs, liteMode))
     }
 
     /**
