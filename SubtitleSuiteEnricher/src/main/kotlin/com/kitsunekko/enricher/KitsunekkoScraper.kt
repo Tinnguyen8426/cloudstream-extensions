@@ -237,6 +237,7 @@ object KitsunekkoScraper {
 
             // 3. Network fetch from Kitsunekko
             Log.i(TAG, "Fetching root directory from: $ROOT_URL (forceRefresh=$forceRefresh)")
+            com.subtitlesuite.config.SuiteDiagnostics.rss("kitsun:fetch-start")
             val fetchedFolders = try {
                 app.get(
                     url = ROOT_URL,
@@ -261,6 +262,7 @@ object KitsunekkoScraper {
                 Log.e(TAG, "Failed fetching Kitsunekko root: ${e.message}")
                 emptyList()
             }
+            com.subtitlesuite.config.SuiteDiagnostics.rss("kitsun:fetch-done")
 
             if (fetchedFolders.isNotEmpty()) {
                 memoryRootFolders = fetchedFolders
@@ -417,10 +419,13 @@ object KitsunekkoScraper {
         val cleanTitles = titles.map { it.trim() }.filter { it.isNotBlank() }
         if (cleanTitles.isEmpty()) return@withContext emptyList()
 
+        com.subtitlesuite.config.SuiteDiagnostics.rss("kitsun:start")
         val rootFolders = fetchRootFolders(context, forceRefresh = false)
+        com.subtitlesuite.config.SuiteDiagnostics.rss("kitsun:root")
         if (rootFolders.isEmpty()) return@withContext emptyList()
 
         val matchedFolders = findMatchingFolders(rootFolders, cleanTitles, limit = 2)
+        com.subtitlesuite.config.SuiteDiagnostics.rss("kitsun:match")
         if (matchedFolders.isEmpty()) {
             Log.d(TAG, "No matching folders found for titles: $cleanTitles")
             return@withContext emptyList()
@@ -434,6 +439,7 @@ object KitsunekkoScraper {
 
         for ((folder, _) in matchedFolders) {
             val folderSubs = scrapeFolderSubtitles(folder)
+            com.subtitlesuite.config.SuiteDiagnostics.rss("kitsun:folder")
 
             for (sub in folderSubs) {
                 if (outSubtitles.size >= MAX_SUBTITLES_PER_QUERY) break
@@ -449,6 +455,7 @@ object KitsunekkoScraper {
                         zipName = sub.name,
                         targetEpisode = episode
                     )
+                    com.subtitlesuite.config.SuiteDiagnostics.rss("kitsun:zip")
                     if (extracted != null && extracted.exists()) {
                         val subsDir = ZipSubtitleExtractor.getSubsCacheDir(context)
                         val srtFile = try {
@@ -460,6 +467,7 @@ object KitsunekkoScraper {
                             Log.w(TAG, "Failed converting extracted sub to SRT: ${e.message}")
                             null
                         }
+                        com.subtitlesuite.config.SuiteDiagnostics.rss("kitsun:zip-srt")
 
                         val serveFile = if (srtFile != null && srtFile.exists()) srtFile else extracted
                         val httpUrl = KitsunekkoLocalServer.getUrlForFile(serveFile)
@@ -475,6 +483,7 @@ object KitsunekkoScraper {
                     val matchesEpisode = (episode == null) || (sub.episodeNumber == episode)
                     if (matchesEpisode) {
                         val srtFile = fetchAndNormalizeDirectSubtitle(sub, context)
+                        com.subtitlesuite.config.SuiteDiagnostics.rss("kitsun:direct")
                         val candidateUrl = if (srtFile != null && srtFile.exists()) {
                             KitsunekkoLocalServer.getUrlForFile(srtFile)
                         } else {

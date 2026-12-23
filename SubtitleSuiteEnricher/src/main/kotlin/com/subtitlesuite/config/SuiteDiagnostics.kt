@@ -43,6 +43,21 @@ object SuiteDiagnostics {
         }
     }
 
+    /**
+     * Records the process RSS at a stage. Reads `/proc/self/status` directly
+     * (no context needed) and is a no-op unless diagnostics are enabled.
+     * This is the only on-device signal that can see native/large-object
+     * growth: Java heap numbers stay small while RSS climbs.
+     */
+    fun rss(stage: String) {
+        if (!SuiteConfig.diagnosticsEnabled) return
+        try {
+            val status = File("/proc/self/status").readText()
+            val rssKb = LowRamPolicy.parseVmRssKb(status) ?: return
+            mark(LowRamPolicy.rssLine(stage, rssKb))
+        } catch (_: Throwable) {}
+    }
+
     /** Returns the recorded breadcrumbs (newest last), or empty when none. */
     fun read(): List<String> {
         val ctx = appContext ?: return emptyList()

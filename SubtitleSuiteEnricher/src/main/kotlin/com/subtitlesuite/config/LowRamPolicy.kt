@@ -178,6 +178,19 @@ object LowRamPolicy {
     fun trimLine(level: Int): String = "trim:$level"
 
     /**
+     * Reads VmRSS (resident set, whole process) from a `/proc/<pid>/status`
+     * dump. Java heap numbers cannot see native growth, so per-stage RSS marks
+     * are the only on-device evidence of where memory explodes.
+     */
+    fun parseVmRssKb(statusText: String): Long? {
+        val line = statusText.lineSequence().firstOrNull { it.startsWith("VmRSS:") } ?: return null
+        return line.removePrefix("VmRSS:").trim().substringBefore(" ").trim().toLongOrNull()
+    }
+
+    /** One diagnostics line for the process RSS at a stage. */
+    fun rssLine(stage: String, rssKb: Long): String = "$stage rss=${rssKb / 1024} MB"
+
+    /**
      * Whether a track may be preferred (and the player reloaded to pick it)
      * right now. Lite devices never rebuild the player while it is still
      * booting - that rebuild is the biggest allocation spike inside the

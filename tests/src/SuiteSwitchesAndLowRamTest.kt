@@ -363,6 +363,21 @@ private fun testMemoryEvidence() {
     check("handoff records memory", mainApiSrc.contains("SuiteDiagnostics.memory"), "handoff has no memory mark")
 }
 
+private fun testRssEvidence() {
+    println("\n>>> testRssEvidence")
+    val status = "Name:\tst.cloudstream\nVmPeak:\t 2117400 kB\nVmSize:\t 2117400 kB\nVmRSS:\t  301700 kB\nThreads:\t58\n"
+    check("parses VmRSS", com.subtitlesuite.config.LowRamPolicy.parseVmRssKb(status) == 301700L, com.subtitlesuite.config.LowRamPolicy.parseVmRssKb(status).toString())
+    check("missing VmRSS is null", com.subtitlesuite.config.LowRamPolicy.parseVmRssKb("Name: x\nThreads: 1\n") == null)
+    check("garbage VmRSS is null", com.subtitlesuite.config.LowRamPolicy.parseVmRssKb("VmRSS:\t nope kB\n") == null)
+    check("rss line format", com.subtitlesuite.config.LowRamPolicy.rssLine("kitsun:fetch", 301700) == "kitsun:fetch rss=294 MB", com.subtitlesuite.config.LowRamPolicy.rssLine("kitsun:fetch", 301700))
+    val kitsunSrc = java.io.File("SubtitleSuiteEnricher/src/main/kotlin/com/kitsunekko/enricher/KitsunekkoScraper.kt").readText()
+    for (stage in listOf("kitsun:start", "kitsun:root", "kitsun:fetch-start", "kitsun:fetch-done", "kitsun:match", "kitsun:folder", "kitsun:zip", "kitsun:direct")) {
+        check("stage emitted: $stage", kitsunSrc.contains("\"$stage"))
+    }
+    val diagSrc = java.io.File("SubtitleSuiteEnricher/src/main/kotlin/com/subtitlesuite/config/SuiteDiagnostics.kt").readText()
+    check("rss reads /proc/self/status", diagSrc.contains("/proc/self/status"), diagSrc.take(200))
+}
+
 private fun testPollNeedsUiScan() {
     println("\n>>> testPollNeedsUiScan")
     check("strong always scans", com.subtitlesuite.config.LowRamPolicy.pollNeedsUiScan(liteMode = false, sessionActive = false, manualButtonVisible = false, bootGuardActive = false))
@@ -515,6 +530,7 @@ fun main() {
         testUiScanGate()
         testPollNeedsUiScan()
         testMemoryEvidence()
+        testRssEvidence()
         testLocalServerPolicy()
         testShouldCancelIdleSession()
         testFolderCacheSize()
