@@ -160,6 +160,53 @@ object KitsunekkoScraper {
     }
 
     // =========================================================================
+    // 2b. Bounded Root Page Download & Parse
+    // =========================================================================
+
+    /**
+     * Parses anime folders out of a root directory page.
+     *
+     * The page is matched one line at a time: a whole-document match on this
+     * device keeps the entire page plus match state alive at once, which is
+     * what pushed RSS to ~900 MB on the Android 9 TV. At most [maxFolders]
+     * entries are kept so the list and the JSON cache stay bounded.
+     */
+    fun parseRootFolders(html: String, maxFolders: Int = com.subtitlesuite.config.LowRamPolicy.KITSUNEKKO_ROOT_MAX_FOLDERS): List<KitsunekkoFolder> {
+        if (html.isEmpty() || maxFolders <= 0) return emptyList()
+        val out = ArrayList<KitsunekkoFolder>(minOf(maxFolders, 64))
+        for (line in html.lineSequence()) {
+            val m = folderRegex.find(line) ?: continue
+            val href = m.groupValues[1]
+            val title = m.groupValues[2].trim()
+            if (title.isBlank()) continue
+            out.add(KitsunekkoFolder(name = title, path = href))
+            if (out.size >= maxFolders) break
+        }
+        return out
+    }
+
+    /**
+     * Reads a response body as bytes with a hard cap, never materializing an
+     * unbounded body. Returns null when the cap is exceeded.
+     */
+    fun readCappedBytes(
+        stream: java.io.InputStream,
+        maxBytes: Int = com.subtitlesuite.config.LowRamPolicy.KITSUNEKKO_ROOT_MAX_BYTES
+    ): ByteArray? {
+        val buffer = ByteArray(16 * 1024)
+        val out = java.io.ByteArrayOutputStream(64 * 1024)
+        var total = 0
+        while (true) {
+            val read = stream.read(buffer)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) return null
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
+    }
+
+    // =========================================================================
     // 3. 24-Hour Root Directory Caching Pipeline
     // =========================================================================
 
@@ -245,13 +292,25 @@ object KitsunekkoScraper {
                     timeout = 15
                 ).use { response ->
                     if (response.isSuccessful) {
-                        val html = response.safeText() ?: ""
-                        val parsed = folderRegex.findAll(html).mapNotNull { m ->
-                            val href = m.groupValues[1]
-                            val title = m.groupValues[2].trim()
-                            if (title.isNotBlank()) KitsunekkoFolder(name = title, path = href) else null
-                        }.toList()
-                        parsed
+                        // Read the body with a hard cap: the whole-page String was the
+                        // ~680 MB transient native allocation that killed the TV.
+                        val bodyStream = try {
+                            response.okhttpResponse.body?.byteStream()
+                        } catch (_: Throwable) {
+                            null
+                        }
+                        val bytes = if (bodyStream != null) {
+                            readCappedBytes(bodyStream)
+                        } else {
+                            response.safeText()?.toByteArray(Charsets.UTF_8)
+                        }
+                        if (bytes == null) {
+                            Log.w(TAG, "Kitsunekko root page exceeds cap; ignoring response")
+                            emptyList()
+                        } else {
+                            val html = String(bytes, Charsets.UTF_8)
+                            parseRootFolders(html)
+                        }
                     } else {
                         Log.w(TAG, "Kitsunekko root HTTP error: ${response.code}")
                         emptyList()

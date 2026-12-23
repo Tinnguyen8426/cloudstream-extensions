@@ -22,7 +22,7 @@ SRC_DIR = os.path.join(PROJECT_DIR, "src", "main", "kotlin")
 
 PLUGIN_CLASS = "com.subtitlesuite.SubtitleSuitePlugin"
 PLUGIN_NAME = "SubtitleSuiteEnricher"
-PLUGIN_VERSION = 7
+PLUGIN_VERSION = 8
 PLUGIN_DISPLAY_NAME = "Subtitle Suite Enricher"
 CS3_FILE_NAME = "SubtitleSuiteEnricher.cs3"
 REPO_BASE_URL = "https://raw.githubusercontent.com/Tinnguyen8426/cloudstream-extensions/builds"

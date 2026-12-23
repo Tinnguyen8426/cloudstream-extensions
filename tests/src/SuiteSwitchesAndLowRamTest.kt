@@ -378,6 +378,27 @@ private fun testRssEvidence() {
     check("rss reads /proc/self/status", diagSrc.contains("/proc/self/status"), diagSrc.take(200))
 }
 
+private fun testKitsunRootBounded() {
+    println("\n>>> testKitsunRootBounded")
+    val page = buildString {
+        append("<html><body><h1>Index of /subtitles/japanese/</h1>\n")
+        append("<a href=\"/dirlist.php?dir=subtitles%2Fjapanese%2FFrieren%2F\"><strong>Frieren</strong></a>\n")
+        append("<a href=\"/dirlist.php?dir=subtitles%2Fjapanese%2FJujutsu%20Kaisen%2F\">Jujutsu Kaisen</a>\n")
+        append("</body></html>")
+    }
+    val folders = com.kitsunekko.enricher.KitsunekkoScraper.parseRootFolders(page, maxFolders = 10)
+    check("parses both folders", folders.size == 2, folders.toString())
+    check("keeps name", folders.any { it.name == "Frieren" }, folders.toString())
+    check("keeps href", folders.any { it.path.contains("Jujutsu") }, folders.toString())
+    val many = buildString {
+        repeat(25) { i -> append("<a href=\"/dirlist.php?dir=subtitles%2Fjapanese%2FAnime$i%2F\">Anime$i</a>\n") }
+    }
+    check("caps folder count", com.kitsunekko.enricher.KitsunekkoScraper.parseRootFolders(many, maxFolders = 10).size == 10)
+    check("empty page no folders", com.kitsunekko.enricher.KitsunekkoScraper.parseRootFolders("", maxFolders = 10).isEmpty())
+    check("root cap is bounded", com.subtitlesuite.config.LowRamPolicy.KITSUNEKKO_ROOT_MAX_BYTES in 1..(16 * 1024 * 1024), com.subtitlesuite.config.LowRamPolicy.KITSUNEKKO_ROOT_MAX_BYTES.toString())
+    check("folder cap is bounded", com.subtitlesuite.config.LowRamPolicy.KITSUNEKKO_ROOT_MAX_FOLDERS in 1..10000, com.subtitlesuite.config.LowRamPolicy.KITSUNEKKO_ROOT_MAX_FOLDERS.toString())
+}
+
 private fun testPollNeedsUiScan() {
     println("\n>>> testPollNeedsUiScan")
     check("strong always scans", com.subtitlesuite.config.LowRamPolicy.pollNeedsUiScan(liteMode = false, sessionActive = false, manualButtonVisible = false, bootGuardActive = false))
@@ -531,6 +552,7 @@ fun main() {
         testPollNeedsUiScan()
         testMemoryEvidence()
         testRssEvidence()
+        testKitsunRootBounded()
         testLocalServerPolicy()
         testShouldCancelIdleSession()
         testFolderCacheSize()

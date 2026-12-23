@@ -203,6 +203,16 @@ object LowRamPolicy {
     /** Kitsunekko keeps scraped folder HTML in RAM; lite devices keep fewer pages. */
     fun kitsunekkoFolderCacheSize(liteMode: Boolean): Int = if (liteMode) 6 else 16
 
+    /**
+     * Hard cap for the Kitsunekko root directory page. The real page is
+     * ~619 KB; anything far beyond that is an error page or a redirect loop
+     * and must never be loaded whole into RAM on a low-memory device.
+     */
+    const val KITSUNEKKO_ROOT_MAX_BYTES: Int = 4 * 1024 * 1024
+
+    /** Hard cap for the parsed root folder list (in memory and in the JSON cache). */
+    const val KITSUNEKKO_ROOT_MAX_FOLDERS: Int = 3000
+
     /** Divisor applied to in-memory source caches in lite mode (1 = unchanged). */
     fun sourceCacheScale(liteMode: Boolean): Int = if (liteMode) 3 else 1
 
