@@ -823,6 +823,17 @@ class AITranslationSession(
             customList = TranslatorConfig.getCustomPriorityLanguages()
         )
         if (score == SubtitlePriorityEvaluator.SCORE_BYPASS_TARGET_LANG) return
+        val isCustomLocal = TranslatorConfig.provider == TranslatorConfig.PROVIDER_CUSTOM &&
+            TranslatorConfig.customBaseUrl.isNotBlank()
+        if (!com.subtitlesuite.config.LowRamPolicy.mayPreAnnounceAiTrack(
+                aiEnabled = TranslatorConfig.isEnabled,
+                hasApiKey = TranslatorConfig.apiKey.isNotBlank(),
+                hasCustomUrl = isCustomLocal,
+                hasCachedTranslation = completedFile != null || isCompleted
+            )) {
+            logI(TAG, "AI track not announced: no API key/endpoint configured and no cached translation.")
+            return
+        }
         if (preAnnounced.compareAndSet(false, true)) {
             try {
                 val streamKey = sessionKey
@@ -1175,6 +1186,9 @@ class AITranslationSession(
                     logE(TAG, "AI Translator API key is missing. Please configure your API key in Settings.")
                     showToast("[AI Translator] Chưa cấu hình API Key trong Cài đặt.")
                 }
+                // Release the loopback waiters now: without this the player's
+                // file request sits in awaitCompletion for 60 s and times out.
+                cancelSession()
                 return@withContext
             }
 

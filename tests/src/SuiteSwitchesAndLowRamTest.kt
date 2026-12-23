@@ -399,6 +399,19 @@ private fun testKitsunRootBounded() {
     check("folder cap is bounded", com.subtitlesuite.config.LowRamPolicy.KITSUNEKKO_ROOT_MAX_FOLDERS in 1..10000, com.subtitlesuite.config.LowRamPolicy.KITSUNEKKO_ROOT_MAX_FOLDERS.toString())
 }
 
+private fun testAiPreAnnounceGate() {
+    println("\n>>> testAiPreAnnounceGate")
+    val p = com.subtitlesuite.config.LowRamPolicy
+    check("no key no endpoint hides AI track", !p.mayPreAnnounceAiTrack(aiEnabled = true, hasApiKey = false, hasCustomUrl = false, hasCachedTranslation = false))
+    check("key allows AI track", p.mayPreAnnounceAiTrack(aiEnabled = true, hasApiKey = true, hasCustomUrl = false, hasCachedTranslation = false))
+    check("custom endpoint allows AI track", p.mayPreAnnounceAiTrack(aiEnabled = true, hasApiKey = false, hasCustomUrl = true, hasCachedTranslation = false))
+    check("cached translation allows AI track", p.mayPreAnnounceAiTrack(aiEnabled = true, hasApiKey = false, hasCustomUrl = false, hasCachedTranslation = true))
+    check("ai disabled hides AI track", !p.mayPreAnnounceAiTrack(aiEnabled = false, hasApiKey = true, hasCustomUrl = true, hasCachedTranslation = true))
+    val sessionSrc = java.io.File("SubtitleSuiteEnricher/src/main/kotlin/com/lagradost/cloudstream3/subtitles/ai/session/AITranslationSession.kt").readText()
+    check("pre-announce is gated", sessionSrc.contains("mayPreAnnounceAiTrack"), "preAnnounceIfNeeded must consult the gate")
+    check("missing key cancels the session", sessionSrc.contains("API key is missing") && sessionSrc.contains("cancelSession()"), "a key-less session must be cancelled so the player gets 404 instead of a 60s wait")
+}
+
 private fun testPollNeedsUiScan() {
     println("\n>>> testPollNeedsUiScan")
     check("strong always scans", com.subtitlesuite.config.LowRamPolicy.pollNeedsUiScan(liteMode = false, sessionActive = false, manualButtonVisible = false, bootGuardActive = false))
@@ -554,6 +567,7 @@ fun main() {
         testMemoryEvidence()
         testRssEvidence()
         testKitsunRootBounded()
+        testAiPreAnnounceGate()
         testLocalServerPolicy()
         testShouldCancelIdleSession()
         testFolderCacheSize()

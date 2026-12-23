@@ -167,6 +167,21 @@ object LowRamPolicy {
     fun shouldStartLocalServer(aiEnabled: Boolean, hasApiKey: Boolean, hasCustomUrl: Boolean): Boolean =
         aiEnabled && (hasApiKey || hasCustomUrl)
 
+    /**
+     * The `[AI] <lang>` track is announced before the translation exists, so it
+     * may only be announced when a translation can actually be produced now or
+     * is already cached. Without a key/endpoint the track would sit in the
+     * player list forever empty and every tap would wait for a timeout.
+     */
+    fun mayPreAnnounceAiTrack(
+        aiEnabled: Boolean,
+        hasApiKey: Boolean,
+        hasCustomUrl: Boolean,
+        hasCachedTranslation: Boolean
+    ): Boolean = aiEnabled &&
+        (hasCachedTranslation ||
+            shouldStartLocalServer(aiEnabled = aiEnabled, hasApiKey = hasApiKey, hasCustomUrl = hasCustomUrl))
+
     /** Worker threads for the loopback server: full pool on strong, small on lite. */
     fun localServerWorkerThreads(liteMode: Boolean): Int = if (liteMode) 2 else 8
 
