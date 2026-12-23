@@ -71,10 +71,24 @@ object KitsunekkoMatcher {
      */
     fun normTitle(s: String): String {
         if (s.isEmpty()) return ""
-        return Normalizer.normalize(s, Normalizer.Form.NFC)
-            .lowercase(Locale.ROOT)
-            .replace(NORM_REGEX, " ")
-            .trim()
+        val lower = s.lowercase(Locale.ROOT)
+        // NFC only matters for decomposed non-ASCII input; ASCII is already normalized.
+        val composed = if (lower.all { it.code < 128 }) lower else Normalizer.normalize(lower, Normalizer.Form.NFC)
+        // Same output as the old NORM_REGEX ([^\p{L}\p{N}]+ -> " " then trim):
+        // a manual scan is several times cheaper than the Unicode regex engine
+        // on 2600+ folder titles per video.
+        val sb = StringBuilder(composed.length)
+        var pendingSpace = false
+        for (ch in composed) {
+            if (ch.isLetterOrDigit()) {
+                if (pendingSpace && sb.isNotEmpty()) sb.append(' ')
+                pendingSpace = false
+                sb.append(ch)
+            } else {
+                pendingSpace = true
+            }
+        }
+        return sb.toString()
     }
 
     // ==========================================
@@ -86,24 +100,141 @@ object KitsunekkoMatcher {
      * Contains 4+ char substring containment boost (75 pts) and length guards.
      */
     fun titleSimilarity(a: String, b: String): Int {
-        val x = normTitle(a)
-        val y = normTitle(b)
+        return titleSimilarityNorm(normTitle(a), normTitle(b))
+    }
+
+    /**
+     * Same as [titleSimilarity] but on already-normalized strings, so bulk
+     * ranking normalizes each title once instead of once per pair.
+     */
+    fun titleSimilarityNorm(x: String, y: String): Int =
+        similarityWithBigrams(x, bigramsOf(x), y, bigramsOf(y))
+
+    /** Bigrams of a normalized title as sorted distinct int codes (no String/Set garbage). */
+    private fun bigramsOf(normalized: String): IntArray {
+        val n = normalized.length
+        if (n < 3) return IntArray(0)
+        // Skip spaces when forming pairs, exactly like replace(" ", "").windowed(2).
+        val chars = IntArray(n)
+        var len = 0
+        for (ch in normalized) if (ch != ' ') chars[len++] = ch.code
+        if (len < 2) return IntArray(0)
+        val codes = IntArray(len - 1)
+        for (i in 0 until len - 1) codes[i] = (chars[i] shl 16) or (chars[i + 1] and 0xFFFF)
+        codes.sort()
+        var distinct = 0
+        for (i in codes.indices) {
+            if (i == 0 || codes[i] != codes[i - 1]) codes[distinct++] = codes[i]
+        }
+        return if (distinct == codes.size) codes else codes.copyOf(distinct)
+    }
+
+    private fun intersectionSize(a: IntArray, b: IntArray): Int {
+        var i = 0
+        var j = 0
+        var hits = 0
+        while (i < a.size && j < b.size) {
+            val cmp = a[i].compareTo(b[j])
+            when {
+                cmp == 0 -> { hits++; i++; j++ }
+                cmp < 0 -> i++
+                else -> j++
+            }
+        }
+        return hits
+    }
+
+    private fun similarityWithBigrams(x: String, bx: IntArray, y: String, by: IntArray): Int {
         if (x.isEmpty() || y.isEmpty()) return 0
         if (x == y) return 100
         if (x.length >= 4 && y.length >= 4 && (x.contains(y) || y.contains(x))) return 75
         if (x.length == 1 && y.length == 1) return if (x == y) 100 else 0
-
-        val bx = x.replace(" ", "").windowed(2).toSet()
-        val by = y.replace(" ", "").windowed(2).toSet()
         if (bx.isEmpty() || by.isEmpty()) return 0
-        return 200 * bx.intersect(by).size / (bx.size + by.size)
+        return 200 * intersectionSize(bx, by) / (bx.size + by.size)
     }
 
     /**
      * Highest similarity score between candidate and any title in [titles].
      */
-    fun bestMatchScore(candidate: String, titles: List<String>): Int =
-        titles.filter { it.isNotBlank() }.maxOfOrNull { titleSimilarity(candidate, it) } ?: 0
+    fun bestMatchScore(candidate: String, titles: List<String>): Int {
+        val x = normTitle(candidate)
+        val bx = bigramsOf(x)
+        return titles.filter { it.isNotBlank() }
+            .maxOfOrNull { y -> similarityWithBigrams(x, bx, normTitle(y), bigramsOf(normTitle(y))) } ?: 0
+    }
+
+    /** Precomputed query title: normalized once, bigrams once. */
+    private class NormTitle(val raw: String) {
+        val norm: String = normTitle(raw)
+        val bigrams: IntArray = bigramsOf(norm)
+    }
+
+    private fun bestMatchScorePrepared(candidate: String, prepared: List<NormTitle>): Int {
+        val x = normTitle(candidate)
+        val bx = bigramsOf(x)
+        var best = 0
+        for (p in prepared) {
+            val s = similarityWithBigrams(x, bx, p.norm, p.bigrams)
+            if (s > best) best = s
+        }
+        return best
+    }
+
+    /**
+     * Bulk folder ranking for the real scrape path.
+     *
+     * Each query title and each folder title is normalized once instead of
+     * once per pair: with the full 2602-folder root list this is the
+     * difference between a few hundred ms and the 14 s seen on the TV, where
+     * the match stage alone exhausted the source window.
+     */
+    fun rankFoldersFast(
+        folders: List<KitsunekkoFolder>,
+        queryTitles: List<String>,
+        threshold: Int = 40,
+        limit: Int = 2,
+        seasonHint: Int? = seasonHintOf(queryTitles)
+    ): List<Pair<KitsunekkoFolder, Int>> {
+        val prepared = queryTitles.filter { it.isNotBlank() }.map { NormTitle(it) }
+        if (prepared.isEmpty() || folders.isEmpty()) return emptyList()
+        val best = ArrayList<Pair<KitsunekkoFolder, Int>>(limit.coerceAtMost(4))
+        for (folder in folders) {
+            val score = scorePrepared(folder.title, prepared, seasonHint, threshold)
+            if (score < threshold) continue
+            if (best.size < limit) {
+                best.add(folder to score)
+                best.sortByDescending { it.second }
+            } else if (score > best.last().second) {
+                best[best.size - 1] = folder to score
+                best.sortByDescending { it.second }
+            }
+        }
+        return best
+    }
+
+    private fun scorePrepared(folderTitle: String, prepared: List<NormTitle>, seasonHint: Int?, threshold: Int): Int {
+        val norm = normTitle(folderTitle)
+        val bigrams = bigramsOf(norm)
+        var score = 0
+        for (p in prepared) {
+            val s = similarityWithBigrams(norm, bigrams, p.norm, p.bigrams)
+            if (s > score) score = s
+        }
+        // Penalties only subtract, so a base score below the threshold can never
+        // pass: skip the ~10 season regexes for the vast majority of folders.
+        if (score < threshold) return score
+        val candSeason = seasonOfNorm(norm)
+        if (seasonHint != null && candSeason != null && candSeason != seasonHint) {
+            score -= 200
+        }
+        if (seasonHint != null && candSeason == null) {
+            score -= 10
+        }
+        if (seasonHint == null && candSeason != null) {
+            score -= 15
+        }
+        return score
+    }
 
     // ==========================================
     // 3. Season Detection & Season Hint
@@ -113,8 +244,13 @@ object KitsunekkoMatcher {
      * Detects season number from a title string using keywords, ordinals,
      * Roman numerals (I..IX), single-letter S notation, or trailing numbers.
      */
-    fun seasonOf(title: String): Int? {
-        val t = normTitle(title)
+    fun seasonOf(title: String): Int? = seasonOfNorm(normTitle(title))
+
+    /**
+     * [seasonOf] on an already-normalized title, so bulk ranking pays the
+     * normalization cost once per folder instead of once per regex stage.
+     */
+    fun seasonOfNorm(t: String): Int? {
         if (t.isEmpty()) return null
 
         // 1. Standalone movie defense
@@ -124,7 +260,7 @@ object KitsunekkoMatcher {
         if (!t.any { it.isLetter() }) return null
 
         // 3. Explicit SxxExx pattern
-        SEASON_EPISODE_REGEX.find(title)?.let {
+        SEASON_EPISODE_REGEX.find(t)?.let {
             it.groupValues[1].toIntOrNull()?.let { s -> return s }
         }
 
@@ -204,13 +340,8 @@ object KitsunekkoMatcher {
         seasonHint: Int? = seasonHintOf(queryTitles),
         threshold: Int = 40,
         limit: Int = 2
-    ): List<Pair<KitsunekkoFolder, Int>> {
-        return folders
-            .map { folder -> folder to scoreFolder(folder.title, queryTitles, seasonHint) }
-            .filter { it.second >= threshold }
-            .sortedByDescending { it.second }
-            .take(limit)
-    }
+    ): List<Pair<KitsunekkoFolder, Int>> =
+        rankFoldersFast(folders, queryTitles, threshold = threshold, limit = limit, seasonHint = seasonHint)
 
     // ==========================================
     // 5. Episode Number Extraction

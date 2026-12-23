@@ -372,26 +372,7 @@ object KitsunekkoScraper {
         val nonBlankTitles = titles.map { it.trim() }.filter { it.isNotBlank() }
         if (nonBlankTitles.isEmpty() || rootFolders.isEmpty()) return emptyList()
 
-        val seasonHint = KitsunekkoMatcher.seasonHintOf(nonBlankTitles)
-
-        return rootFolders.mapNotNull { folder ->
-            var score = KitsunekkoMatcher.bestMatchScore(folder.name, nonBlankTitles)
-            val candSeason = KitsunekkoMatcher.seasonOf(folder.name)
-
-            if (seasonHint != null && candSeason != null && candSeason != seasonHint) {
-                score -= 200
-            }
-            if (seasonHint != null && candSeason == null) {
-                score -= 10
-            }
-            if (seasonHint == null && candSeason != null) {
-                score -= 15
-            }
-
-            if (score >= 40) folder to score else null
-        }
-        .sortedByDescending { it.second }
-        .take(limit)
+        return KitsunekkoMatcher.rankFoldersFast(rootFolders, nonBlankTitles, limit = limit)
     }
 
     // =========================================================================

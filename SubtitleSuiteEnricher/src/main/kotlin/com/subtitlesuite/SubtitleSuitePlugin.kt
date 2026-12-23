@@ -89,6 +89,21 @@ class SubtitleSuitePlugin : Plugin() {
             logW("Failed initializing Anime47Auth: ${t.message}")
         }
 
+        // Log in ahead of playback: on the TV one login takes ~4 s and used to
+        // run inside the 6 s source window, so Anime47 lost its token whenever
+        // other sources competed for CPU. Warming it here makes the token a
+        // cache hit at scrape time.
+        if (com.subtitlesuite.config.SuiteConfig.anime47SubtitlesEnabled) {
+            pluginScope.launch {
+                try {
+                    val token = Anime47Auth.getValidToken()
+                    com.subtitlesuite.config.SuiteDiagnostics.mark(
+                        if (token != null) "anime47:token-ready" else "anime47:login-fail"
+                    )
+                } catch (_: Throwable) {}
+            }
+        }
+
         if (com.subtitlesuite.config.SuiteConfig.kitsunekkoEnabled) {
             try { KitsunekkoScraper.init(appCtx) } catch (t: Throwable) {
                 logW("Failed initializing KitsunekkoScraper: ${t.message}")

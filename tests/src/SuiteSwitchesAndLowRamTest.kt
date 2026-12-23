@@ -376,6 +376,22 @@ private fun testRssEvidence() {
     }
     val diagSrc = java.io.File("SubtitleSuiteEnricher/src/main/kotlin/com/subtitlesuite/config/SuiteDiagnostics.kt").readText()
     check("rss reads /proc/self/status", diagSrc.contains("/proc/self/status"), diagSrc.take(200))
+    val pluginSrc = java.io.File("SubtitleSuiteEnricher/src/main/kotlin/com/subtitlesuite/SubtitleSuitePlugin.kt").readText()
+    check("anime47 token is warmed at load", pluginSrc.contains("anime47:token-ready"), "no pre-warm in plugin load")
+}
+
+private fun testKitsunMatchScales() {
+    println("\n>>> testKitsunMatchScales")
+    val titles = listOf("Doumo, Suki na Hito ni Horegusuri wo Irai sareta Majo desu", "Hello I am a Witch and My Crush Wants Me to Make a Love Potion")
+    val folders = (1..2602).map { com.kitsunekko.enricher.KitsunekkoFolder("Dummy Anime $it", "/dirlist.php?dir=x$it") }
+    val t0 = System.nanoTime()
+    com.kitsunekko.enricher.KitsunekkoMatcher.rankFolders(folders, titles, limit = 2)
+    val ms = (System.nanoTime() - t0) / 1_000_000
+    check("2602 folders ranked under 300ms (took ${ms}ms)", ms < 300, "${ms}ms")
+    check("exact match still wins", com.kitsunekko.enricher.KitsunekkoMatcher.rankFolders(
+        listOf(com.kitsunekko.enricher.KitsunekkoFolder("Frieren", "/a"), com.kitsunekko.enricher.KitsunekkoFolder("Other", "/b")),
+        listOf("Sousou no Frieren"), limit = 1
+    ).firstOrNull()?.first?.name == "Frieren")
 }
 
 private fun testKitsunRootBounded() {
@@ -567,6 +583,7 @@ fun main() {
         testMemoryEvidence()
         testRssEvidence()
         testKitsunRootBounded()
+        testKitsunMatchScales()
         testAiPreAnnounceGate()
         testLocalServerPolicy()
         testShouldCancelIdleSession()
